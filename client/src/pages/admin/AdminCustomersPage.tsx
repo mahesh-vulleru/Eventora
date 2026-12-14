@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Search, Users } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { EmptyState } from '@/components/common/EmptyState';
 import { apiClient } from '@/services/api';
@@ -30,11 +30,19 @@ const formatRegistrationDate = (value: string) =>
 
 export const AdminCustomersPage: React.FC = () => {
   const [page, setPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [searchTerm]);
+
   const customersQuery = useQuery({
-    queryKey: ['admin', 'customers', page, PAGE_LIMIT],
+    queryKey: ['admin', 'customers', page, PAGE_LIMIT, debouncedSearch],
     queryFn: async () => {
       const { data } = await apiClient.get<ApiResponse<CustomersResponse>>('/admin/users', {
-        params: { page, limit: PAGE_LIMIT },
+        params: { page, limit: PAGE_LIMIT, search: debouncedSearch },
       });
       if (!data.data || !Array.isArray(data.data.customers) || !data.data.pagination) {
         throw new Error(data.message || 'Customer records were not returned.');
@@ -49,6 +57,21 @@ export const AdminCustomersPage: React.FC = () => {
         <h1 className="text-2xl font-bold text-white">All Customers</h1>
         <p className="mt-1 text-sm text-slate-400">Customer accounts and their registration status.</p>
       </header>
+
+      <label className="relative block max-w-xl">
+        <span className="sr-only">Search customers by name or email</span>
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+        <input
+          type="search"
+          value={searchTerm}
+          onChange={(event) => {
+            setSearchTerm(event.target.value);
+            setPage(1);
+          }}
+          placeholder="Search customers by name or email..."
+          className="w-full rounded-xl border border-slate-700 bg-slate-900/70 py-3 pl-10 pr-4 text-sm text-white outline-none placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+        />
+      </label>
 
       {customersQuery.isPending ? (
         <div className="glass-card rounded-2xl p-8 text-center text-sm text-slate-400" role="status">
@@ -72,8 +95,8 @@ export const AdminCustomersPage: React.FC = () => {
       ) : customersQuery.data.pagination.total === 0 ? (
         <EmptyState
           icon={Users}
-          title="No customers found"
-          description="Customer accounts will appear here after they register."
+          title={debouncedSearch ? 'No matching customers' : 'No customers found'}
+          description={debouncedSearch ? 'Try a different name or email address.' : 'Customer accounts will appear here after they register.'}
         />
       ) : (
         <div className="glass-card overflow-hidden rounded-2xl">
@@ -106,7 +129,7 @@ export const AdminCustomersPage: React.FC = () => {
 
           <footer className="flex flex-col gap-3 border-t border-slate-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-400">
-              Showing {(page - 1) * PAGE_LIMIT + 1}–{Math.min(page * PAGE_LIMIT, customersQuery.data.pagination.total)} of {customersQuery.data.pagination.total} customers
+              Showing {(page - 1) * PAGE_LIMIT + 1}–{Math.min(page * PAGE_LIMIT, customersQuery.data.pagination.total)} of {customersQuery.data.pagination.total} matching customers
             </p>
             <div className="flex items-center gap-2 self-end sm:self-auto">
               <button

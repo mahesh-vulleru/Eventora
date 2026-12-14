@@ -106,9 +106,9 @@ adminRouter.get(
 
 adminRouter.get(
   '/users',
-  asyncHandler(async (_req, res) => {
-    const requestedPage = Number(_req.query.page ?? 1);
-    const requestedLimit = Number(_req.query.limit ?? 10);
+  asyncHandler(async (req, res) => {
+    const requestedPage = Number(req.query.page ?? 1);
+    const requestedLimit = Number(req.query.limit ?? 10);
     if (!Number.isInteger(requestedPage) || requestedPage < 1) {
       throw new ApiError(400, 'Page must be a positive integer');
     }
@@ -116,15 +116,33 @@ adminRouter.get(
       throw new ApiError(400, 'Limit must be an integer between 1 and 100');
     }
 
-    const filter = { role: 'customer' as const };
+    if (req.query.search !== undefined && typeof req.query.search !== 'string') {
+      throw new ApiError(400, 'Search must be a single text value');
+    }
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    if (search.length > 100) {
+      throw new ApiError(400, 'Search must be 100 characters or fewer');
+    }
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const customerFilter = search
+      ? {
+          role: 'customer' as const,
+          $or: [
+            { name: { $regex: escapedSearch, $options: 'i' } },
+            { email: { $regex: escapedSearch, $options: 'i' } },
+          ],
+        }
+      : { role: 'customer' as const };
+
     const [customers, total] = await Promise.all([
-      User.find(filter)
+      User.find(customerFilter)
         .select('name email isActive createdAt')
         .sort({ createdAt: -1, _id: -1 })
         .skip((requestedPage - 1) * requestedLimit)
         .limit(requestedLimit)
         .lean(),
-      User.countDocuments(filter),
+      User.countDocuments(customerFilter),
     ]);
 
     sendResponse(res, 200, 'Customers retrieved successfully', {

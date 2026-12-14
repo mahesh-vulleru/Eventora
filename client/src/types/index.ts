@@ -81,3 +81,26 @@ export interface RecommendedEvents {
   count: number;
 }
 
+export type BookingStatus = 'pending' | 'confirmed' | 'cancelled' | 'refunded';
+
+export interface RecentBookingActivity {
+  bookingId: string;
+  bookingReference: string;
+  status: BookingStatus;
+  totalAmount: number;
+  currency: string;
+  ticketCount: number;
+  activityAt: string;
+  event: {
+    id: string;
+    title: string;
+    slug: string;
+    startDate: string;
+  } | null;
+}
+
+export interface RecentBookingActivities {
+  activities: RecentBookingActivity[];
+  count: number;
+}
+
