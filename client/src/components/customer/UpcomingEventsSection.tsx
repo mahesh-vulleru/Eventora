@@ -90,16 +90,115 @@ const getStatusBadge = (status: string) => {
   }
 };
 
+interface CountdownParts {
+  status: 'upcoming' | 'live' | 'ended' | 'unavailable';
+  days?: number;
+  hours?: number;
+  minutes?: number;
+  seconds?: number;
+}
+
+const getCountdownParts = (startDate: string, endDate: string, now: number): CountdownParts => {
+  const start = Date.parse(startDate);
+  const end = Date.parse(endDate);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return { status: 'unavailable' };
+  }
+  if (now >= end) {
+    return { status: 'ended' };
+  }
+
+  const status = now >= start ? 'live' : 'upcoming';
+  const remainingSeconds = Math.floor(((status === 'live' ? end : start) - now) / 1000);
+  return {
+    status,
+    days: Math.floor(remainingSeconds / 86_400),
+    hours: Math.floor((remainingSeconds % 86_400) / 3_600),
+    minutes: Math.floor((remainingSeconds % 3_600) / 60),
+    seconds: remainingSeconds % 60,
+  };
+};
+
+const EventCountdown: React.FC<{
+  title: string;
+  startDate: string;
+  endDate: string;
+  now: number;
+}> = ({ title, startDate, endDate, now }) => {
+  const countdown = getCountdownParts(startDate, endDate, now);
+  if (countdown.status === 'ended' || countdown.status === 'unavailable') {
+    return (
+      <div className="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2">
+        <p className="text-xs text-slate-400">
+          {countdown.status === 'ended' ? 'This event has ended.' : 'Event countdown unavailable.'}
+        </p>
+      </div>
+    );
+  }
+
+  const label = countdown.status === 'live' ? 'Ends in' : 'Starts in';
+  const parts = [
+    { value: countdown.days ?? 0, unit: 'd' },
+    { value: countdown.hours ?? 0, unit: 'h' },
+    { value: countdown.minutes ?? 0, unit: 'm' },
+    { value: countdown.seconds ?? 0, unit: 's' },
+  ];
+
+  return (
+    <div
+      className={`rounded-xl border px-3 py-2 ${
+        countdown.status === 'live'
+          ? 'border-emerald-500/20 bg-emerald-500/5'
+          : 'border-indigo-500/20 bg-indigo-500/5'
+      }`}
+    >
+      <p className={`mb-2 text-xs font-medium ${
+        countdown.status === 'live' ? 'text-emerald-300' : 'text-indigo-300'
+      }`}>
+        {countdown.status === 'live' ? 'Happening now · ends in' : label}
+      </p>
+      <div
+        role="timer"
+        aria-live="off"
+        aria-label={`${title}: ${label} ${parts
+          .map(({ value, unit }) => `${value} ${unit}`)
+          .join(', ')}`}
+        className="grid grid-cols-4 gap-2"
+      >
+        {parts.map(({ value, unit }) => (
+          <div
+            key={unit}
+            className="rounded-lg bg-slate-950/50 px-2 py-1 text-center"
+          >
+            <span className="font-mono text-sm font-semibold text-white">
+              {unit === 'd' ? value : String(value).padStart(2, '0')}
+            </span>
+            <span className="ml-1 text-xs text-slate-400">{unit}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 export const UpcomingEventsSection: React.FC = () => {
   const { isAuthenticated } = useAuth();
   const hasToken = Boolean(localStorage.getItem('eventora_token'));
   const canFetchBookings = isAuthenticated && hasToken;
+  const [now, setNow] = useState(() => Date.now());
 
   const [bookings, setBookings] = useState<BookingData[]>([]);
   const [count, setCount] = useState(0);
   const [isLoading, setIsLoading] = useState(canFetchBookings);
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(!canFetchBookings);
+
+  useEffect(() => {
+    if (bookings.length === 0) return;
+
+    const intervalId = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(intervalId);
+  }, [bookings.length]);
 
   useEffect(() => {
     if (!canFetchBookings) {
@@ -233,6 +332,13 @@ export const UpcomingEventsSection: React.FC = () => {
               <div className="space-y-3">
                 <h3 className="font-semibold text-white line-clamp-1">{event.title}</h3>
                 <p className="text-sm text-slate-400 line-clamp-2">{event.summary}</p>
+
+                <EventCountdown
+                  title={event.title}
+                  startDate={event.startDate}
+                  endDate={event.endDate}
+                  now={now}
+                />
 
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center gap-2 text-slate-300">
