@@ -29,3 +29,4 @@ export const SectionPlaceholder: React.FC<SectionPlaceholderProps> = ({
     </div>
   );
 };
+

@@ -37,3 +37,4 @@ export const OrganizerOverviewPage: React.FC = () => {
     </div>
   );
 };
+

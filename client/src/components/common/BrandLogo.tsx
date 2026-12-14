@@ -24,3 +24,4 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ to = '/', showTagline = fa
     </Link>
   );
 };
+

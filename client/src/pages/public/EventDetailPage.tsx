@@ -77,3 +77,4 @@ export const EventDetailPage: React.FC = () => {
     </article>
   );
 };
+

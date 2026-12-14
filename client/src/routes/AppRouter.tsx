@@ -20,7 +20,6 @@ export const AppRouter: React.FC = () => {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Public Routes */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/events" element={<EventsPage />} />
@@ -30,7 +29,6 @@ export const AppRouter: React.FC = () => {
           <Route path="/register" element={<RegisterPage />} />
         </Route>
 
-        {/* Customer Dashboard Routes */}
         <Route element={<ProtectedRoute allowedRoles={['customer']} />}>
           <Route path="/app" element={<CustomerLayout />}>
             <Route index element={<CustomerOverviewPage />} />
@@ -81,7 +79,6 @@ export const AppRouter: React.FC = () => {
           </Route>
         </Route>
 
-        {/* Organizer Dashboard Routes */}
         <Route element={<ProtectedRoute allowedRoles={['organizer']} />}>
           <Route path="/organizer" element={<OrganizerLayout />}>
             <Route index element={<OrganizerOverviewPage />} />
@@ -143,7 +140,6 @@ export const AppRouter: React.FC = () => {
           </Route>
         </Route>
 
-        {/* Admin Dashboard Routes */}
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminOverviewPage />} />

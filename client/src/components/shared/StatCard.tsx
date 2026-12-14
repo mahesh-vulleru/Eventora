@@ -24,3 +24,4 @@ export const StatCard: React.FC<StatCardProps> = ({ label, value, hint, icon: Ic
     </div>
   );
 };
+

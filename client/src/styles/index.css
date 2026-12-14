@@ -1,20 +1,6 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
-    --background: 226 56% 6%;
-    --foreground: 210 40% 98%;
-    --card: 224 47% 10%;
-    --card-foreground: 210 40% 98%;
-    --primary: 245 82% 67%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 263 70% 58%;
-    --secondary-foreground: 0 0% 100%;
-    --muted: 223 35% 16%;
-    --muted-foreground: 215 20% 65%;
-    --border: 223 32% 18%;
-  }
-
   body {
     background-color: #070B19;
     color: #F8FAFC;
