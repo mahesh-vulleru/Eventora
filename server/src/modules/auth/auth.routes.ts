@@ -2,13 +2,13 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { z } from 'zod';
+import { env } from '../../config/env';
 import { authenticate, type AuthPayload } from '../../middleware/auth';
 import { validateRequest } from '../../middleware/validate';
-import { env } from '../../config/env';
-import { User } from '../users/user.model';
 import { ApiError } from '../../utils/ApiError';
-import { asyncHandler } from '../../utils/asyncHandler';
 import { sendResponse } from '../../utils/ApiResponse';
+import { asyncHandler } from '../../utils/asyncHandler';
+import { User } from '../users/user.model';
 
 const registerSchema = z.object({
   body: z.object({
@@ -25,9 +25,17 @@ const loginSchema = z.object({
   }),
 });
 
-const createToken = (user: { _id: { toString(): string }; email: string; role: AuthPayload['role'] }) =>
+const createToken = (user: {
+  _id: { toString(): string };
+  email: string;
+  role: AuthPayload['role'];
+}): string =>
   jwt.sign(
-    { userId: user._id.toString(), email: user.email, role: user.role } satisfies AuthPayload,
+    {
+      userId: user._id.toString(),
+      email: user.email,
+      role: user.role,
+    } satisfies AuthPayload,
     env.JWT_SECRET,
     { expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'] }
   );
@@ -52,8 +60,8 @@ authRouter.post(
   '/register',
   validateRequest(registerSchema),
   asyncHandler(async (req, res) => {
-    const name = req.body.name.trim();
-    const email = req.body.email.trim().toLowerCase();
+    const name: string = req.body.name.trim();
+    const email: string = req.body.email.trim().toLowerCase();
     const password: string = req.body.password;
 
     if (Buffer.byteLength(password, 'utf8') > 72) {
@@ -65,9 +73,15 @@ authRouter.post(
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
+
     let user;
     try {
-      user = await User.create({ name, email, passwordHash, role: 'customer' });
+      user = await User.create({
+        name,
+        email,
+        passwordHash,
+        role: 'customer',
+      });
     } catch (error) {
       if (
         typeof error === 'object' &&
@@ -91,7 +105,7 @@ authRouter.post(
   '/login',
   validateRequest(loginSchema),
   asyncHandler(async (req, res) => {
-    const email = req.body.email.trim().toLowerCase();
+    const email: string = req.body.email.trim().toLowerCase();
     const password: string = req.body.password;
     const user = await User.findOne({ email }).select('+passwordHash');
 
@@ -118,7 +132,12 @@ authRouter.get(
   '/me',
   authenticate,
   asyncHandler(async (req, res) => {
-    const user = await User.findById(req.user!.userId);
+    const userId = req.user?.userId;
+    if (!userId) {
+      throw new ApiError(401, 'Authentication required.');
+    }
+
+    const user = await User.findById(userId);
     if (!user || !user.isActive) {
       throw new ApiError(401, 'Account is unavailable.');
     }
