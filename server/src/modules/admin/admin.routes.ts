@@ -5,9 +5,6 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { Booking } from '../bookings/booking.model';
 import { Event } from '../events/event.model';
 import { Organizer } from '../organizers/organizer.model';
-import { asyncHandler } from '../../utils/asyncHandler';
-import { sendResponse } from '../../utils/ApiResponse';
-import { Event } from '../events/event.model';
 import { User } from '../users/user.model';
 
 export const adminRouter = Router();
@@ -79,23 +76,5 @@ adminRouter.get(
       { $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$totalAmount' } } },
     ]);
     sendResponse(res, 200, 'Reports retrieved', { revenueByStatus });
-  })
-);
-adminRouter.get(
-  '/stats/registered-users',
-  authenticate,
-  authorizeRoles('admin'),
-  asyncHandler(async (_req, res) => {
-    const [count, organizerCount, eventCount] = await Promise.all([
-      User.countDocuments({ role: 'customer' }),
-      User.countDocuments({ role: 'organizer' }),
-      Event.countDocuments({}),
-    ]);
-
-    sendResponse(res, 200, 'Registered account counts retrieved successfully', {
-      count,
-      organizerCount,
-      eventCount,
-    });
   })
 );

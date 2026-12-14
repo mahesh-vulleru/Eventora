@@ -175,7 +175,6 @@ eventRouter.get(
       )
       .sort({ price: 1, name: 1 })
       .lean();
-    const now = Date.now();
 
     const nowDate = new Date();
     const now = nowDate.getTime();
@@ -209,30 +208,6 @@ eventRouter.get(
     sendResponse(res, 200, 'Event details retrieved successfully', {
       title: event.title,
       description: event.description,
-      bannerUrl: event.bannerUrl,
-      galleryUrls: event.galleryUrls ?? [],
-      startDate: event.startDate,
-      endDate: event.endDate,
-      venue: {
-        name: event.venue.name,
-        address: event.venue.address,
-        city: event.venue.city,
-        country: event.venue.country,
-        isOnline: event.venue.isOnline,
-      },
-      organizer: organizer
-        ? {
-            organizationName: organizer.organizationName,
-            description: organizer.description,
-            logoUrl: organizer.logoUrl,
-            website: organizer.website,
-            isVerified: organizer.verificationStatus === 'verified',
-          }
-        : null,
-      ticketCategories: ticketCategories.map((ticketCategory) => {
-        const availableQuantity = Math.max(
-          0,
-          ticketCategory.quantityTotal - (ticketCategory.quantitySold ?? 0)
       termsAndConditions: event.termsAndConditions ?? null,
       bannerUrl: event.bannerUrl ?? null,
       galleryUrls: event.galleryUrls ?? [],
