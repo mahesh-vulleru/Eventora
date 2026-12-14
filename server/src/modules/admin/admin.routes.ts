@@ -38,6 +38,52 @@ adminRouter.get(
 );
 
 adminRouter.get(
+  '/analytics/user-registrations',
+  asyncHandler(async (_req, res) => {
+    const now = new Date();
+    const startMonth = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1)
+    );
+    const nextMonthStart = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
+    );
+
+    const monthlyCounts = await User.aggregate<{ _id: string; registrations: number }>([
+      {
+        $match: {
+          role: 'customer',
+          createdAt: { $gte: startMonth, $lt: nextMonthStart },
+        },
+      },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: 'UTC' } },
+          registrations: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+
+    const countByMonth = new Map(monthlyCounts.map(({ _id, registrations }) => [_id, registrations]));
+    const months = Array.from({ length: 6 }, (_, index) => {
+      const monthDate = new Date(
+        Date.UTC(startMonth.getUTCFullYear(), startMonth.getUTCMonth() + index, 1)
+      );
+      const monthKey = `${monthDate.getUTCFullYear()}-${String(monthDate.getUTCMonth() + 1).padStart(2, '0')}`;
+      const label = new Intl.DateTimeFormat('en', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(monthDate);
+
+      return { month: monthKey, label, registrations: countByMonth.get(monthKey) ?? 0 };
+    });
+
+    sendResponse(res, 200, 'Monthly customer registrations retrieved successfully', { months });
+  })
+);
+
+adminRouter.get(
   '/activities/recent',
   asyncHandler(async (_req, res) => {
     const auditLogs = await AuditLog.find()

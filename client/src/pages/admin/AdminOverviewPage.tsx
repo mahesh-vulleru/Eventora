@@ -11,6 +11,15 @@ import {
   Users,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
 import { apiClient } from '@/services/api';
@@ -30,6 +39,12 @@ interface PlatformActivity {
   description: string;
   type: string;
   timestamp: string;
+}
+
+interface MonthlyRegistration {
+  month: string;
+  label: string;
+  registrations: number;
 }
 
 export const AdminOverviewPage: React.FC = () => {
@@ -63,6 +78,19 @@ export const AdminOverviewPage: React.FC = () => {
         throw new Error(data.message || 'Recent activities were not returned.');
       }
       return data.data;
+    },
+  });
+
+  const registrationsQuery = useQuery({
+    queryKey: ['admin', 'monthly-customer-registrations'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<{ months: MonthlyRegistration[] }>>(
+        '/admin/analytics/user-registrations'
+      );
+      if (!Array.isArray(data.data?.months)) {
+        throw new Error(data.message || 'Registration analytics were not returned.');
+      }
+      return data.data.months;
     },
   });
 
@@ -146,6 +174,43 @@ export const AdminOverviewPage: React.FC = () => {
         <StatCard label="Platform Volume" value="—" hint="Connects to /api/v1/admin/transactions" icon={CreditCard} />
         <StatCard label="Pending Reviews" value="—" hint="Connects to /api/v1/admin/reports" icon={ShieldAlert} />
       </div>
+
+      <section className="glass-card rounded-2xl p-5 sm:p-6" aria-labelledby="registration-analytics-title">
+        <div>
+          <h2 id="registration-analytics-title" className="text-base font-semibold text-white">
+            User Registration Analytics
+          </h2>
+          <p className="mt-1 text-sm text-slate-400">Customer registrations by month · latest 6 months</p>
+        </div>
+
+        {registrationsQuery.isPending ? (
+          <div className="mt-5 h-72 animate-pulse rounded-xl bg-slate-800/60" role="status" aria-label="Loading registration analytics" />
+        ) : registrationsQuery.isError ? (
+          <p className="mt-5 rounded-xl border border-rose-500/20 bg-rose-500/5 p-4 text-sm text-rose-300" role="alert">
+            {registrationsQuery.error.message || 'Unable to load registration analytics.'}
+          </p>
+        ) : registrationsQuery.data.every((month) => month.registrations === 0) ? (
+          <p className="mt-5 flex h-72 items-center justify-center rounded-xl border border-slate-800 bg-slate-950/30 text-sm text-slate-400">
+            No customer registrations in the latest six months.
+          </p>
+        ) : (
+          <div className="mt-5 h-72 w-full" role="img" aria-label="Customer registrations by month for the latest six months">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={registrationsQuery.data} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+                <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: 12 }}
+                  labelStyle={{ color: '#e2e8f0' }}
+                  formatter={(value) => [value, 'Registrations']}
+                />
+                <Bar dataKey="registrations" name="Registrations" fill="#818cf8" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <IntegrationReadyCard
