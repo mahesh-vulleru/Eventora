@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, CalendarDays, CreditCard, ShieldAlert, Users } from 'lucide-react';
+import { BadgeCheck, Building2, CalendarDays, CreditCard, ShieldAlert, Users } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
@@ -10,6 +10,7 @@ interface AdminDashboardCounts {
   count: number;
   organizerCount: number;
   eventCount: number;
+  publishedEventCount: number;
 }
 
 export const AdminOverviewPage: React.FC = () => {
@@ -22,7 +23,8 @@ export const AdminOverviewPage: React.FC = () => {
       if (
         typeof data.data?.count !== 'number' ||
         typeof data.data.organizerCount !== 'number' ||
-        typeof data.data.eventCount !== 'number'
+        typeof data.data.eventCount !== 'number' ||
+        typeof data.data.publishedEventCount !== 'number'
       ) {
         throw new Error(data.message || 'Admin dashboard counts were not returned.');
       }
@@ -45,6 +47,11 @@ export const AdminOverviewPage: React.FC = () => {
     : adminCountsQuery.isError
       ? 'Unavailable'
       : String(adminCountsQuery.data.eventCount);
+  const publishedEventCountValue = adminCountsQuery.isPending
+    ? 'Loading…'
+    : adminCountsQuery.isError
+      ? 'Unavailable'
+      : String(adminCountsQuery.data.publishedEventCount);
 
   return (
     <div className="space-y-6">
@@ -55,7 +62,7 @@ export const AdminOverviewPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
         <StatCard
           label="Total Registered Users"
           value={registeredUsersValue}
@@ -73,6 +80,12 @@ export const AdminOverviewPage: React.FC = () => {
           value={eventCountValue}
           hint={adminCountsQuery.isError ? 'Unable to load event count' : 'All event records'}
           icon={CalendarDays}
+        />
+        <StatCard
+          label="Published Events"
+          value={publishedEventCountValue}
+          hint={adminCountsQuery.isError ? 'Unable to load published event count' : 'Published status only'}
+          icon={BadgeCheck}
         />
         <StatCard label="Platform Volume" value="—" hint="Connects to /api/v1/admin/transactions" icon={CreditCard} />
         <StatCard label="Pending Reviews" value="—" hint="Connects to /api/v1/admin/reports" icon={ShieldAlert} />

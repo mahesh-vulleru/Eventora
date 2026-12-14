@@ -12,16 +12,18 @@ adminRouter.get(
   authenticate,
   authorizeRoles('admin'),
   asyncHandler(async (_req, res) => {
-    const [count, organizerCount, eventCount] = await Promise.all([
+    const [count, organizerCount, eventCount, publishedEventCount] = await Promise.all([
       User.countDocuments({ role: 'customer' }),
       User.countDocuments({ role: 'organizer' }),
       Event.countDocuments({}),
+      Event.countDocuments({ status: 'published' }),
     ]);
 
     sendResponse(res, 200, 'Registered account counts retrieved successfully', {
       count,
       organizerCount,
       eventCount,
+      publishedEventCount,
     });
   })
 );
