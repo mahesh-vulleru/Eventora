@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bell, LogOut, Menu, X, type LucideIcon } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/utils/cn';
 
@@ -94,6 +95,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       <div className="flex flex-1 flex-col min-w-0">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-800/80 bg-[#070B19]/85 px-4 backdrop-blur-xl sm:px-6">
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -109,6 +111,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <button
               type="button"
               className="relative rounded-xl border border-slate-800 bg-slate-900/70 p-2 text-slate-300 hover:border-indigo-500/40 hover:text-white"

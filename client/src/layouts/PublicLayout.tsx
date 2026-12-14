@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { useAuth } from '@/contexts/AuthContext';
 
 export const PublicLayout: React.FC = () => {
@@ -10,8 +11,8 @@ export const PublicLayout: React.FC = () => {
     user?.role === 'admin' ? '/admin' : user?.role === 'organizer' ? '/organizer' : '/app';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#070B19] text-slate-100">
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#070B19]/85 backdrop-blur-xl">
+    <div className="min-h-screen flex flex-col bg-[var(--bg-primary)] text-[var(--text-primary)]">
+      <header className="sticky top-0 z-40 border-b border-[#C9A45C]/20 bg-[var(--bg-primary)]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <BrandLogo showTagline />
 
@@ -44,10 +45,11 @@ export const PublicLayout: React.FC = () => {
           </nav>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             {user ? (
               <Link
                 to={dashboardPath}
-                className="rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:opacity-95"
+                className="rounded-xl bg-gradient-to-r from-[#C9A45C] to-[#9B7835] px-4 py-2 text-sm font-semibold text-[#101010] shadow-lg shadow-[#C9A45C]/20 hover:opacity-95"
               >
                 Go to Dashboard
               </Link>
@@ -55,13 +57,13 @@ export const PublicLayout: React.FC = () => {
               <>
                 <Link
                   to="/login"
-                  className="rounded-xl px-3.5 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white"
+                  className="rounded-xl px-3.5 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   Login
                 </Link>
                 <Link
                   to="/register"
-                  className="rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:opacity-95"
+                  className="rounded-xl bg-gradient-to-r from-[#C9A45C] to-[#9B7835] px-4 py-2 text-sm font-semibold text-[#101010] shadow-lg shadow-[#C9A45C]/20 hover:opacity-95"
                 >
                   Get Started
                 </Link>
