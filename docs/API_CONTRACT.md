@@ -21,11 +21,11 @@ Base URL: `/api/v1`
 ```
 
 ## Implemented Module Endpoints
+- **Auth**: `POST /auth/register` (customer registration), `POST /auth/login`, `GET /auth/me` (Bearer token required)
 - **Events**: `GET /events/:slug` (published event title, description, bannerUrl, galleryUrls, startDate, endDate, venue, public organizer info, and active ticket categories with `availableQuantity`, `availability`, and `salesStartAt` accounting for `quantitySold` and active `InventoryHold`s)
 - **Events**: `GET /events/:slug` (published event details, terms and conditions, schedule, venue, public organizer info, media, and active ticket categories)
 
 ## Planned Module Endpoints (Phase 2+)
-- **Auth**: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
 - **Events**: `GET /events`, `POST /organizer/events`
 - **Bookings & Tickets**: `POST /bookings`, `GET /bookings/my`, `GET /tickets/my`
 - **Check-In**: `POST /checkin/scan`
