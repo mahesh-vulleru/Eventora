@@ -8,10 +8,11 @@ export interface AuthUser {
   avatarUrl?: string;
 }
 
-export interface ApiResponse<T = unknown> {
+export interface ApiResponse<T = unknown, Meta = Record<string, unknown>> {
   success: boolean;
   message: string;
   data?: T;
+  meta?: Meta;
 }
 
 export interface FavoriteEvent {
@@ -102,5 +103,34 @@ export interface RecentBookingActivity {
 export interface RecentBookingActivities {
   activities: RecentBookingActivity[];
   count: number;
+}
+
+export interface EventCatalogItem {
+  _id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  bannerUrl?: string;
+  startDate: string;
+  endDate: string;
+  venue?: {
+    name: string;
+    address: string;
+    city: string;
+    country: string;
+    isOnline: boolean;
+  } | null;
+  isFeatured: boolean;
+  categoryId: {
+    name: string;
+    slug: string;
+  } | null;
+}
+
+export interface EventCatalogMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }
 

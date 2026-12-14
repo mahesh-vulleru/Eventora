@@ -12,6 +12,14 @@ import { Event } from './event.model';
 
 export const eventRouter = Router();
 
+const listEventsQuerySchema = z.object({
+  search: z.string().trim().optional(),
+  category: z.string().optional(),
+  city: z.string().trim().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(50),
+});
+
 const createEventSchema = z.object({
   body: z
     .object({
@@ -42,22 +50,38 @@ const createEventSchema = z.object({
 eventRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const { search, category, city } = req.query;
+    const parsedQuery = listEventsQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      throw new ApiError(
+        400,
+        'Invalid event list query parameters',
+        parsedQuery.error.flatten().fieldErrors
+      );
+    }
+
+    const { search, category, city, page, limit } = parsedQuery.data;
     const filter: Record<string, unknown> = { status: 'published' };
     if (typeof category === 'string' && category) filter.categoryId = category;
     if (typeof city === 'string' && city) filter['venue.city'] = new RegExp(city, 'i');
-    if (typeof search === 'string' && search.trim()) {
-      filter.$text = { $search: search.trim() };
-    }
+    if (search) filter.$text = { $search: search };
 
-    const events = await Event.find(filter)
-      .select('title slug summary bannerUrl startDate endDate venue isFeatured categoryId')
-      .populate('categoryId', 'name slug')
-      .sort({ isFeatured: -1, startDate: 1 })
-      .limit(50)
-      .lean();
+    const [events, total] = await Promise.all([
+      Event.find(filter)
+        .select('title slug summary bannerUrl startDate endDate venue isFeatured categoryId')
+        .populate('categoryId', 'name slug')
+        .sort({ isFeatured: -1, startDate: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Event.countDocuments(filter),
+    ]);
 
-    sendResponse(res, 200, 'Events retrieved successfully', events);
+    sendResponse(res, 200, 'Events retrieved successfully', events, {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    });
   })
 );
 
