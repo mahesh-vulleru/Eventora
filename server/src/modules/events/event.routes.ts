@@ -10,7 +10,7 @@ eventRouter.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const event = await Event.findOne({ slug: req.params.slug, status: 'published' })
-      .select('title description')
+      .select('title description bannerUrl galleryUrls')
       .lean();
 
     if (!event) {
@@ -20,6 +20,8 @@ eventRouter.get(
     sendResponse(res, 200, 'Event details retrieved successfully', {
       title: event.title,
       description: event.description,
+      bannerUrl: event.bannerUrl,
+      galleryUrls: event.galleryUrls ?? [],
     });
   })
 );
