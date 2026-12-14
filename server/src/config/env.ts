@@ -9,7 +9,7 @@ const envSchema = z.object({
   MONGODB_URI: z.string().min(1).default('mongodb://localhost:27017/eventora'),
   CLIENT_URL: z.string().url().default('http://localhost:5173'),
   JWT_SECRET: z.string().min(16).default('eventora_dev_jwt_secret_change_in_prod'),
-  JWT_EXPIRES_IN: z.string().default('7d'),
+  JWT_EXPIRES_IN: z.string().regex(/^\d+(s|m|h|d)$/).default('7d'),
   RAZORPAY_KEY_ID: z.string().optional().default(''),
   RAZORPAY_KEY_SECRET: z.string().optional().default(''),
   CLOUDINARY_CLOUD_NAME: z.string().optional().default(''),
