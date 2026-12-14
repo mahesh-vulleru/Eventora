@@ -16,7 +16,7 @@ export const StatCard: React.FC<StatCardProps> = ({ label, value, hint, icon: Ic
           <p className="text-xs font-medium uppercase tracking-wider text-slate-400">{label}</p>
           <p className="mt-2 text-2xl font-bold text-white">{value}</p>
         </div>
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-purple-500/20 to-indigo-500/20 text-indigo-300">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#C9A45C]/15 text-[#C9A45C]">
           <Icon className="h-5 w-5" />
         </div>
       </div>
