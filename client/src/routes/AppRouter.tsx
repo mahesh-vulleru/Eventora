@@ -6,6 +6,7 @@ import { CustomerLayout } from '@/layouts/CustomerLayout';
 import { OrganizerLayout } from '@/layouts/OrganizerLayout';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
+import { AdminCustomersPage } from '@/pages/admin/AdminCustomersPage';
 import { CustomerOverviewPage } from '@/pages/customer/CustomerOverviewPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
@@ -134,17 +135,7 @@ export const AppRouter: React.FC = () => {
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminOverviewPage />} />
-            <Route
-              path="users"
-              element={
-                <SectionPlaceholder
-                  title="Users"
-                  subtitle="Manage platform accounts and role assignments."
-                  endpoint="GET /api/v1/admin/users"
-                  owner="Member 3 (Admin)"
-                />
-              }
-            />
+            <Route path="users" element={<AdminCustomersPage />} />
             <Route
               path="organizers"
               element={
