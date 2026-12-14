@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   Calendar,
   ExternalLink,
+  FileText,
   Globe,
   Image as ImageIcon,
   MapPin,
@@ -18,10 +19,17 @@ import type { ApiResponse } from '@/types';
 interface EventDetails {
   title: string;
   description: string;
+  termsAndConditions?: string | null;
   bannerUrl?: string | null;
   galleryUrls?: string[];
   startDate?: string;
   endDate?: string;
+  schedule: Array<{
+    title: string;
+    startTime: string;
+    endTime?: string;
+    description?: string;
+  }>;
   venue?: {
     name: string;
     address: string;
@@ -177,6 +185,37 @@ export const EventDetailPage: React.FC = () => {
             </section>
           )}
 
+          {/* 9. Event Schedule */}
+          <section className="glass-card space-y-4 rounded-2xl p-6">
+            <div className="flex items-center gap-2 text-sm font-semibold text-indigo-300">
+              <Calendar className="h-4 w-4" />
+              <h2>Event Schedule</h2>
+            </div>
+            {event.schedule.length > 0 ? (
+              <ol className="space-y-3">
+                {event.schedule.map((item, index) => (
+                  <li
+                    key={`${item.startTime}-${index}`}
+                    className="rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+                  >
+                    <p className="text-xs font-medium text-indigo-300">
+                      <time dateTime={item.startTime}>{formatEventDateTime(item.startTime)}</time>
+                      {item.endTime && ` - ${formatEventDateTime(item.endTime)}`}
+                    </p>
+                    <h3 className="mt-1 font-semibold text-white">{item.title}</h3>
+                    {item.description && (
+                      <p className="mt-1 whitespace-pre-line text-sm text-slate-400">
+                        {item.description}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm text-slate-400">The event schedule will be announced soon.</p>
+            )}
+          </section>
+
           {/* 4. Venue Details & 5. Interactive Map */}
           {event.venue && (
             <section className="glass-card rounded-2xl p-6 space-y-4">
@@ -254,6 +293,22 @@ export const EventDetailPage: React.FC = () => {
               </div>
             </section>
           )}
+
+          <section className="glass-card space-y-4 rounded-2xl p-6">
+            <div className="flex items-center gap-2 text-sm font-semibold text-indigo-300">
+              <FileText className="h-4 w-4" />
+              <h2>Terms &amp; Conditions</h2>
+            </div>
+            {event.termsAndConditions ? (
+              <p className="whitespace-pre-line text-sm leading-relaxed text-slate-300">
+                {event.termsAndConditions}
+              </p>
+            ) : (
+              <p className="text-sm text-slate-400">
+                No event-specific terms and conditions have been provided.
+              </p>
+            )}
+          </section>
         </div>
 
         {/* Sidebar: 6. Organizer Information & 8. Ticket Categories */}

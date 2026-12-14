@@ -21,7 +21,18 @@ eventRouter.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const event = await Event.findOne({ slug: req.params.slug, status: 'published' })
-      .select('title description bannerUrl galleryUrls organizerId startDate endDate venue')
+      .select({
+        title: 1,
+        description: 1,
+        termsAndConditions: 1,
+        bannerUrl: 1,
+        galleryUrls: 1,
+        organizerId: 1,
+        startDate: 1,
+        endDate: 1,
+        venue: 1,
+        schedule: 1,
+      })
       .populate('organizerId', 'organizationName description logoUrl website verificationStatus')
       .lean();
 
@@ -71,10 +82,20 @@ eventRouter.get(
     sendResponse(res, 200, 'Event details retrieved successfully', {
       title: event.title,
       description: event.description,
+      termsAndConditions: event.termsAndConditions ?? null,
       bannerUrl: event.bannerUrl ?? null,
       galleryUrls: event.galleryUrls ?? [],
       startDate: event.startDate,
       endDate: event.endDate,
+      schedule: (event.schedule ?? [])
+        .slice()
+        .sort((left, right) => left.startTime.getTime() - right.startTime.getTime())
+        .map((item) => ({
+          title: item.title,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          description: item.description,
+        })),
       venue: event.venue
         ? {
             name: event.venue.name,
