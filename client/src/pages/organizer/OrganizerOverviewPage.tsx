@@ -8,8 +8,13 @@ import { DraftEventsCard } from '@/components/organizer/DraftEventsCard';
 import { PendingApprovalEventsCard } from '@/components/organizer/PendingApprovalEventsCard';
 import { TotalTicketsSoldCard } from '@/components/organizer/TotalTicketsSoldCard';
 import { TotalAttendeesCard } from '@/components/organizer/TotalAttendeesCard';
+import { useAuth } from '@/contexts/AuthContext';
 
 export const OrganizerOverviewPage: React.FC = () => {
+  const { user, isAuthenticated } = useAuth();
+  const hasToken = Boolean(localStorage.getItem('eventora_token'));
+  const canFetchOrganizerStats = isAuthenticated && hasToken && user?.role === 'organizer';
+
   return (
     <div className="space-y-6">
       <div>
@@ -19,13 +24,33 @@ export const OrganizerOverviewPage: React.FC = () => {
         </p>
       </div>
 
+      {!canFetchOrganizerStats && (
+        <div className="glass-card rounded-2xl border border-[#C9A45C]/30 p-4 text-xs text-[#C9A45C]">
+          Preview mode active — sign in with a registered organizer account to load live statistics from{' '}
+          <code className="font-mono">/api/v1/organizer/my/stats</code>.
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
-        <TotalEventsCard />
-        <PublishedEventsCard />
-        <DraftEventsCard />
-        <PendingApprovalEventsCard />
-        <TotalTicketsSoldCard />
-        <TotalAttendeesCard />
+        {canFetchOrganizerStats ? (
+          <>
+            <TotalEventsCard />
+            <PublishedEventsCard />
+            <DraftEventsCard />
+            <PendingApprovalEventsCard />
+            <TotalTicketsSoldCard />
+            <TotalAttendeesCard />
+          </>
+        ) : (
+          <>
+            <StatCard label="Total Events" value="—" hint="Sign in as organizer" icon={CalendarDays} />
+            <StatCard label="Published" value="—" hint="Sign in as organizer" icon={CalendarDays} />
+            <StatCard label="Drafts" value="—" hint="Sign in as organizer" icon={CalendarDays} />
+            <StatCard label="Pending" value="—" hint="Sign in as organizer" icon={CalendarDays} />
+            <StatCard label="Tickets Sold" value="—" hint="Sign in as organizer" icon={QrCode} />
+            <StatCard label="Attendees" value="—" hint="Sign in as organizer" icon={QrCode} />
+          </>
+        )}
         <StatCard label="Active Events" value="—" hint="Connects to /api/v1/organizer/events" icon={CalendarDays} />
         <StatCard label="Gross Revenue" value="—" hint="Connects to /api/v1/organizer/analytics" icon={IndianRupee} />
         <StatCard label="Check-Ins Today" value="—" hint="Connects to /api/v1/checkin/stats" icon={QrCode} />
@@ -48,4 +73,3 @@ export const OrganizerOverviewPage: React.FC = () => {
     </div>
   );
 };
-
