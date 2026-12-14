@@ -10,6 +10,7 @@ import { TotalTicketsSoldCard } from '@/components/organizer/TotalTicketsSoldCar
 import { TotalAttendeesCard } from '@/components/organizer/TotalAttendeesCard';
 import { TotalRevenueCard } from '@/components/organizer/TotalRevenueCard';
 import { UpcomingEventsCard } from '@/components/organizer/UpcomingEventsCard';
+import { RecentRegistrationsCard } from '@/components/organizer/RecentRegistrationsCard';
 import { useAuth } from '@/contexts/AuthContext';
 
 export const OrganizerOverviewPage: React.FC = () => {
@@ -33,7 +34,7 @@ export const OrganizerOverviewPage: React.FC = () => {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-8">
         {canFetchOrganizerStats ? (
           <>
             <TotalEventsCard />
@@ -44,6 +45,7 @@ export const OrganizerOverviewPage: React.FC = () => {
             <TotalAttendeesCard />
             <TotalRevenueCard />
             <UpcomingEventsCard />
+            <RecentRegistrationsCard />
           </>
         ) : (
           <>
