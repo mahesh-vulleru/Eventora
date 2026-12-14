@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarDays, IndianRupee, QrCode } from 'lucide-react';
+import { CalendarDays, QrCode } from 'lucide-react';
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
 import { TotalEventsCard } from '@/components/organizer/TotalEventsCard';
@@ -8,6 +8,7 @@ import { DraftEventsCard } from '@/components/organizer/DraftEventsCard';
 import { PendingApprovalEventsCard } from '@/components/organizer/PendingApprovalEventsCard';
 import { TotalTicketsSoldCard } from '@/components/organizer/TotalTicketsSoldCard';
 import { TotalAttendeesCard } from '@/components/organizer/TotalAttendeesCard';
+import { TotalRevenueCard } from '@/components/organizer/TotalRevenueCard';
 import { UpcomingEventsCard } from '@/components/organizer/UpcomingEventsCard';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -41,6 +42,7 @@ export const OrganizerOverviewPage: React.FC = () => {
             <PendingApprovalEventsCard />
             <TotalTicketsSoldCard />
             <TotalAttendeesCard />
+            <TotalRevenueCard />
             <UpcomingEventsCard />
           </>
         ) : (
@@ -51,10 +53,10 @@ export const OrganizerOverviewPage: React.FC = () => {
             <StatCard label="Pending" value="—" hint="Sign in as organizer" icon={CalendarDays} />
             <StatCard label="Tickets Sold" value="—" hint="Sign in as organizer" icon={QrCode} />
             <StatCard label="Attendees" value="—" hint="Sign in as organizer" icon={QrCode} />
+            <StatCard label="Gross Revenue" value="—" hint="Sign in as organizer" icon={QrCode} />
           </>
         )}
         <StatCard label="Active Events" value="—" hint="Connects to /api/v1/organizer/events" icon={CalendarDays} />
-        <StatCard label="Gross Revenue" value="—" hint="Connects to /api/v1/organizer/analytics" icon={IndianRupee} />
         <StatCard label="Check-Ins Today" value="—" hint="Connects to /api/v1/checkin/stats" icon={QrCode} />
       </div>
 

@@ -10,6 +10,7 @@ import { Event } from '../events/event.model';
 import { Organizer } from './organizer.model';
 import { OrganizerMember } from './organizerMember.model';
 import { Ticket } from '../tickets/ticket.model';
+import { Payment } from '../payments/payment.model';
 import { Types } from 'mongoose';
 
 export const organizerRouter = Router();
@@ -49,7 +50,6 @@ organizerRouter.get(
       .select('totalAmount items')
       .lean();
 
-    const totalRevenue = bookings.reduce((sum, b) => sum + b.totalAmount, 0);
     const totalTicketsSold = bookings.reduce(
       (sum, b) => sum + b.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
       0
@@ -77,6 +77,19 @@ organizerRouter.get(
       (sum, emails) => sum + emails.size,
       0
     );
+
+    // Calculate total revenue from successful payments (captured/authorized) minus refunds
+    const payments = await Payment.find({
+      bookingId: { $in: bookings.map((b) => b._id) },
+      status: { $in: ['captured', 'authorized', 'refunded'] },
+    })
+      .select('amount status')
+      .lean();
+
+    const totalRevenue = payments.reduce((sum, p) => {
+      if (p.status === 'refunded') return sum - p.amount;
+      return sum + p.amount;
+    }, 0);
 
     sendResponse(res, 200, 'Organizer dashboard retrieved', {
       organizer,
@@ -200,20 +213,30 @@ organizerRouter.get(
     const events = await Event.find({ organizerId }).select('_id').lean();
     const eventIds = events.map((e) => e._id);
 
-    const [totalEvents, publishedEvents, draftEvents, pendingApprovalEvents, confirmedBookings, validTickets] =
+    const confirmedBookings = await Booking.find({
+      eventId: { $in: eventIds },
+      status: 'confirmed',
+    })
+      .select('items _id')
+      .lean();
+
+    const [totalEvents, publishedEvents, draftEvents, pendingApprovalEvents, validTickets, payments] =
       await Promise.all([
         Event.countDocuments({ organizerId }),
         Event.countDocuments({ organizerId, status: 'published' }),
         Event.countDocuments({ organizerId, status: 'draft' }),
         Event.countDocuments({ organizerId, approvalStatus: 'pending' }),
-        Booking.find({ eventId: { $in: eventIds }, status: 'confirmed' })
-          .select('items')
-          .lean(),
         Ticket.find({
           eventId: { $in: eventIds },
           status: { $in: ['valid', 'checked_in'] },
         })
           .select('eventId attendeeEmail')
+          .lean(),
+        Payment.find({
+          bookingId: { $in: confirmedBookings.map((b) => b._id) },
+          status: { $in: ['captured', 'authorized', 'refunded'] },
+        })
+          .select('amount status')
           .lean(),
       ]);
 
@@ -237,6 +260,12 @@ organizerRouter.get(
       0
     );
 
+    // Calculate total revenue from successful payments (captured/authorized) minus refunds
+    const totalRevenue = payments.reduce((sum, p) => {
+      if (p.status === 'refunded') return sum - p.amount;
+      return sum + p.amount;
+    }, 0);
+
     sendResponse(res, 200, 'Organizer stats retrieved successfully', {
       totalEvents,
       publishedEvents,
@@ -244,6 +273,7 @@ organizerRouter.get(
       pendingApprovalEvents,
       totalTicketsSold,
       totalAttendees,
+      totalRevenue,
     });
   })
 );
