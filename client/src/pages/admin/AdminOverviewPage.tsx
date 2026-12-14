@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BadgeCheck,
+  Activity,
   Building2,
   CalendarDays,
   ClipboardList,
@@ -24,6 +25,13 @@ interface AdminDashboardCounts {
   activeCustomerCount: number;
 }
 
+interface PlatformActivity {
+  id: string;
+  description: string;
+  type: string;
+  timestamp: string;
+}
+
 export const AdminOverviewPage: React.FC = () => {
   const adminCountsQuery = useQuery({
     queryKey: ['admin', 'overview-counts'],
@@ -40,6 +48,19 @@ export const AdminOverviewPage: React.FC = () => {
         typeof data.data.activeCustomerCount !== 'number'
       ) {
         throw new Error(data.message || 'Admin dashboard counts were not returned.');
+      }
+      return data.data;
+    },
+  });
+
+  const activitiesQuery = useQuery({
+    queryKey: ['admin', 'recent-platform-activities'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<PlatformActivity[]>>(
+        '/admin/activities/recent'
+      );
+      if (!Array.isArray(data.data)) {
+        throw new Error(data.message || 'Recent activities were not returned.');
       }
       return data.data;
     },
@@ -133,12 +154,43 @@ export const AdminOverviewPage: React.FC = () => {
           endpoint="GET /api/v1/admin/organizers?status=pending"
           owner="Member 3 (Admin)"
         />
-        <IntegrationReadyCard
-          title="Platform Audit & Health Logs"
-          description="Inspect system-wide audit trails, refunds, and API health metrics."
-          endpoint="GET /api/v1/admin/audit-logs"
-          owner="Member 3 (Admin)"
-        />
+        <section className="glass-card rounded-2xl p-6" aria-labelledby="recent-activities-title">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-300">
+              <Activity className="h-4 w-4" />
+            </div>
+            <h2 id="recent-activities-title" className="text-base font-semibold text-white">
+              Recent Platform Activities
+            </h2>
+          </div>
+
+          {activitiesQuery.isPending ? (
+            <p className="mt-4 text-sm text-slate-400" role="status">Loading recent activities…</p>
+          ) : activitiesQuery.isError ? (
+            <p className="mt-4 text-sm text-rose-300" role="alert">
+              {activitiesQuery.error.message || 'Unable to load recent activities.'}
+            </p>
+          ) : activitiesQuery.data.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-400">No recent platform activities.</p>
+          ) : (
+            <ol className="mt-4 divide-y divide-slate-800">
+              {activitiesQuery.data.map((activity) => (
+                <li key={activity.id} className="flex flex-col gap-2 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-medium text-slate-200">{activity.description}</p>
+                    <p className="mt-1 text-xs capitalize text-indigo-300">{activity.type}</p>
+                  </div>
+                  <time className="shrink-0 text-xs text-slate-500" dateTime={activity.timestamp}>
+                    {new Intl.DateTimeFormat(undefined, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }).format(new Date(activity.timestamp))}
+                  </time>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
       </div>
     </div>
   );
