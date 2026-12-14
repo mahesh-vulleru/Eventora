@@ -41,6 +41,18 @@ interface PopulatedBooking {
   eventId: PopulatedEvent | null;
 }
 
+interface RecentActivityBooking {
+  _id: Types.ObjectId;
+  bookingReference: string;
+  status: 'pending' | 'confirmed' | 'cancelled' | 'refunded';
+  totalAmount: number;
+  currency: string;
+  items: Array<{ quantity: number }>;
+  createdAt: Date;
+  updatedAt: Date;
+  eventId: PopulatedEvent | null;
+}
+
 interface BookingSummary {
   totalBookings: number;
   ticketsPurchased: number;
@@ -231,6 +243,36 @@ bookingRouter.get(
     sendResponse(res, 200, 'Customer dashboard summary retrieved successfully', {
       ...summary,
       activeTickets,
+    });
+  })
+);
+
+bookingRouter.get(
+  '/my/activity',
+  asyncHandler(async (req, res) => {
+    const bookings = await Booking.find({ userId: getCustomerId(req) })
+      .populate({
+        path: 'eventId',
+        select: 'title slug summary bannerUrl startDate endDate venue schedule status',
+      })
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .limit(5)
+      .lean<RecentActivityBooking[]>();
+
+    const activities = bookings.map((booking) => ({
+      bookingId: booking._id.toString(),
+      bookingReference: booking.bookingReference,
+      status: booking.status,
+      totalAmount: booking.totalAmount,
+      currency: booking.currency,
+      ticketCount: booking.items.reduce((total, item) => total + item.quantity, 0),
+      activityAt: booking.updatedAt,
+      event: booking.eventId ? serializeEvent(booking.eventId) : null,
+    }));
+
+    sendResponse(res, 200, 'Recent booking activity retrieved successfully', {
+      activities,
+      count: activities.length,
     });
   })
 );
