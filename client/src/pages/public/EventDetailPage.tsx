@@ -6,17 +6,44 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { apiClient } from '@/services/api';
 import type { ApiResponse } from '@/types';
 
+interface TicketCategory {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  currency: string;
+  availableQuantity: number;
+  availability: 'available' | 'upcoming' | 'ended' | 'sold_out';
+  salesStartAt?: string;
+}
+
 interface EventDetails {
   title: string;
   description: string;
-  ticketCategories: Array<{
-    id: string;
-    name: string;
-    description?: string;
-    price: number;
-    currency: string;
-  }>;
+  ticketCategories: TicketCategory[];
 }
+
+const ticketAvailabilityClasses: Record<TicketCategory['availability'], string> = {
+  available: 'bg-emerald-500/10 text-emerald-300',
+  upcoming: 'bg-indigo-500/10 text-indigo-300',
+  ended: 'bg-slate-800 text-slate-400',
+  sold_out: 'bg-slate-800 text-slate-400',
+};
+
+const getTicketAvailabilityLabel = (category: TicketCategory): string => {
+  if (category.availability === 'available') {
+    const ticketLabel = category.availableQuantity === 1 ? 'ticket' : 'tickets';
+    return `${category.availableQuantity} ${ticketLabel} left`;
+  }
+
+  if (category.availability === 'upcoming') {
+    return category.salesStartAt
+      ? `Sales open ${new Date(category.salesStartAt).toLocaleString()}`
+      : 'Sales opening soon';
+  }
+
+  return category.availability === 'ended' ? 'Sales ended' : 'Sold out';
+};
 
 export const EventDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -36,6 +63,7 @@ export const EventDetailPage: React.FC = () => {
       }
       return data.data;
     },
+    refetchInterval: 30_000,
   });
 
   if (!slug) {
@@ -102,6 +130,13 @@ export const EventDetailPage: React.FC = () => {
                     maximumFractionDigits: 2,
                   })}
                   <span className="ml-1 text-xs font-normal text-slate-500">per ticket</span>
+                </p>
+                <p
+                  className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                    ticketAvailabilityClasses[category.availability]
+                  }`}
+                >
+                  {getTicketAvailabilityLabel(category)}
                 </p>
               </article>
             ))}
