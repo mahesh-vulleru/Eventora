@@ -9,6 +9,8 @@ import type { ApiResponse } from '@/types';
 interface EventDetails {
   title: string;
   description: string;
+  bannerUrl?: string;
+  galleryUrls: string[];
 }
 
 export const EventDetailPage: React.FC = () => {
@@ -61,6 +63,14 @@ export const EventDetailPage: React.FC = () => {
 
   return (
     <article className="mx-auto max-w-5xl space-y-8 px-4 py-12 sm:px-6 lg:px-8">
+      {eventQuery.data.bannerUrl && (
+        <img
+          src={eventQuery.data.bannerUrl}
+          alt={`${eventQuery.data.title} event banner`}
+          className="aspect-[21/9] w-full rounded-2xl border border-slate-800 object-cover"
+        />
+      )}
+
       <header className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-300">
           Event details
@@ -73,6 +83,25 @@ export const EventDetailPage: React.FC = () => {
         <p className="mt-4 whitespace-pre-line leading-7 text-slate-300">
           {eventQuery.data.description}
         </p>
+      </section>
+
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
+        <h2 className="text-xl font-semibold text-white">Photo gallery</h2>
+        {eventQuery.data.galleryUrls.length > 0 ? (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {eventQuery.data.galleryUrls.map((imageUrl, index) => (
+              <img
+                key={`${imageUrl}-${index}`}
+                src={imageUrl}
+                alt={`${eventQuery.data.title} gallery image ${index + 1}`}
+                loading="lazy"
+                className="aspect-[4/3] w-full rounded-xl border border-slate-800 object-cover"
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-slate-400">No gallery images have been added yet.</p>
+        )}
       </section>
     </article>
   );
