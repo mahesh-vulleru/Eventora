@@ -49,6 +49,7 @@ eventRouter.get(
       )
       .sort({ price: 1, name: 1 })
       .lean();
+    const now = Date.now();
 
     const nowDate = new Date();
     const now = nowDate.getTime();
@@ -82,6 +83,10 @@ eventRouter.get(
     sendResponse(res, 200, 'Event details retrieved successfully', {
       title: event.title,
       description: event.description,
+      ticketCategories: ticketCategories.map((ticketCategory) => {
+        const availableQuantity = Math.max(
+          0,
+          ticketCategory.quantityTotal - (ticketCategory.quantitySold ?? 0)
       termsAndConditions: event.termsAndConditions ?? null,
       bannerUrl: event.bannerUrl ?? null,
       galleryUrls: event.galleryUrls ?? [],
