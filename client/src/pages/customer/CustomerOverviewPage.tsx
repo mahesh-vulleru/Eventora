@@ -1,7 +1,16 @@
 import React, { useMemo } from 'react';
-import { CalendarCheck, Ticket, TicketCheck, Sunrise, Sun, Moon, Sparkles } from 'lucide-react';
+import {
+  CalendarCheck,
+  Heart,
+  Moon,
+  Sparkles,
+  Sun,
+  Sunrise,
+  Ticket,
+  TicketCheck,
+} from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import type { ApiResponse } from '@/types';
+import type { ApiResponse, CustomerFavorites } from '@/types';
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
 import { useAuth } from '@/contexts/AuthContext';
@@ -45,11 +54,27 @@ export const CustomerOverviewPage: React.FC = () => {
     },
   });
   const summary = summaryQuery.data;
+  const favoritesQuery = useQuery({
+    queryKey: ['customer-favorites', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<CustomerFavorites>>('/favorites');
+      if (!data.data) {
+        throw new Error(data.message || 'Favorite event count was not returned.');
+      }
+      return data.data;
+    },
+  });
   const statValue = (value?: number): string => {
     if (summaryQuery.isPending) return '...';
     if (summaryQuery.isError) return '—';
     return (value ?? 0).toLocaleString();
   };
+  const favoritesCount = favoritesQuery.isPending
+    ? '...'
+    : favoritesQuery.isError
+      ? '—'
+      : (favoritesQuery.data?.count ?? 0).toLocaleString();
 
   return (
     <div className="space-y-6">
@@ -89,8 +114,13 @@ export const CustomerOverviewPage: React.FC = () => {
           Unable to load dashboard statistics: {summaryQuery.error.message}
         </p>
       )}
+      {favoritesQuery.isError && (
+        <p role="alert" className="text-sm text-rose-400">
+          Unable to load favorite event count: {favoritesQuery.error.message}
+        </p>
+      )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
           label="Total Bookings"
           value={statValue(summary?.totalBookings)}
@@ -114,6 +144,12 @@ export const CustomerOverviewPage: React.FC = () => {
           value={statValue(summary?.activeTickets)}
           hint="Valid tickets, including checked-in tickets"
           icon={TicketCheck}
+        />
+        <StatCard
+          label="Favorite Events"
+          value={favoritesCount}
+          hint="Events saved to your favorites"
+          icon={Heart}
         />
       </div>
 

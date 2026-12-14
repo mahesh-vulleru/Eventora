@@ -14,3 +14,28 @@ export interface ApiResponse<T = unknown> {
   data?: T;
 }
 
+export interface FavoriteEvent {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  bannerUrl: string | null;
+  startDate: string;
+  venue: {
+    name: string;
+    city: string;
+    country: string;
+    isOnline: boolean;
+  };
+  savedAt: string;
+}
+
+export interface CustomerFavorites {
+  favorites: FavoriteEvent[];
+  count: number;
+}
+
+export interface FavoriteStatus {
+  isFavorite: boolean;
+}
+
