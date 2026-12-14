@@ -8,6 +8,7 @@ import { DraftEventsCard } from '@/components/organizer/DraftEventsCard';
 import { PendingApprovalEventsCard } from '@/components/organizer/PendingApprovalEventsCard';
 import { TotalTicketsSoldCard } from '@/components/organizer/TotalTicketsSoldCard';
 import { TotalAttendeesCard } from '@/components/organizer/TotalAttendeesCard';
+import { UpcomingEventsCard } from '@/components/organizer/UpcomingEventsCard';
 import { useAuth } from '@/contexts/AuthContext';
 
 export const OrganizerOverviewPage: React.FC = () => {
@@ -40,6 +41,7 @@ export const OrganizerOverviewPage: React.FC = () => {
             <PendingApprovalEventsCard />
             <TotalTicketsSoldCard />
             <TotalAttendeesCard />
+            <UpcomingEventsCard />
           </>
         ) : (
           <>

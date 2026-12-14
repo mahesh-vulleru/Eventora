@@ -105,6 +105,48 @@ organizerRouter.get(
   })
 );
 
+organizerRouter.get(
+  '/my/upcoming-events',
+  authenticate,
+  authorizeRoles('organizer'),
+  asyncHandler(async (req, res) => {
+    const organizerMember = await OrganizerMember.findOne({
+      userId: new Types.ObjectId(req.user!.userId),
+      status: 'active',
+    }).select('organizerId').lean();
+
+    if (!organizerMember) {
+      throw new ApiError(404, 'Organizer profile not found');
+    }
+
+    const now = new Date();
+    const events = await Event.find({
+      organizerId: organizerMember.organizerId,
+      status: 'published',
+      endDate: { $gte: now },
+    })
+      .select('title slug startDate endDate venue status')
+      .sort({ startDate: 1 })
+      .limit(10)
+      .lean();
+
+    const upcomingEvents = events.map((event) => ({
+      id: event._id.toString(),
+      title: event.title,
+      slug: event.slug,
+      startDate: event.startDate,
+      endDate: event.endDate,
+      venue: event.venue,
+      status: event.status,
+    }));
+
+    sendResponse(res, 200, 'Upcoming events retrieved successfully', {
+      events: upcomingEvents,
+      count: upcomingEvents.length,
+    });
+  })
+);
+
 organizerRouter.put(
   '/profile',
   authenticate,
