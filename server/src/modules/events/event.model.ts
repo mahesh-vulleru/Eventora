@@ -1,5 +1,12 @@
 import mongoose, { Document, Schema, Types } from 'mongoose';
 
+export interface EventScheduleItem {
+  title: string;
+  startTime: Date;
+  endTime?: Date;
+  description?: string;
+}
+
 export interface IEvent extends Document {
   organizerId: Types.ObjectId;
   categoryId: Types.ObjectId;
@@ -19,12 +26,20 @@ export interface IEvent extends Document {
   };
   startDate: Date;
   endDate: Date;
+  schedule: EventScheduleItem[];
   status: 'draft' | 'published' | 'cancelled' | 'completed';
   isFeatured: boolean;
   tags: string[];
   createdAt: Date;
   updatedAt: Date;
 }
+
+const eventScheduleSchema = new Schema<EventScheduleItem>({
+  title: { type: String, required: true, trim: true },
+  startTime: { type: Date, required: true },
+  endTime: { type: Date },
+  description: { type: String, trim: true },
+});
 
 const eventSchema = new Schema<IEvent>(
   {
@@ -46,6 +61,7 @@ const eventSchema = new Schema<IEvent>(
     },
     startDate: { type: Date, required: true, index: true },
     endDate: { type: Date, required: true },
+    schedule: { type: [eventScheduleSchema], default: [] },
     status: {
       type: String,
       enum: ['draft', 'published', 'cancelled', 'completed'],
