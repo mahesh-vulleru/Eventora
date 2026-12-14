@@ -7,6 +7,7 @@ import { OrganizerLayout } from '@/layouts/OrganizerLayout';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
 import { CustomerOverviewPage } from '@/pages/customer/CustomerOverviewPage';
+import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
 import { EventDetailPage } from '@/pages/public/EventDetailPage';
@@ -54,17 +55,7 @@ export const AppRouter: React.FC = () => {
                 />
               }
             />
-            <Route
-              path="favorites"
-              element={
-                <SectionPlaceholder
-                  title="Favorites"
-                  subtitle="Events you have bookmarked for later."
-                  endpoint="GET /api/v1/favorites"
-                  owner="Member 1 (Customer)"
-                />
-              }
-            />
+            <Route path="favorites" element={<CustomerFavoritesPage />} />
             <Route
               path="profile"
               element={

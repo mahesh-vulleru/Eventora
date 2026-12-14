@@ -4,16 +4,18 @@ import {
   Calendar,
   ExternalLink,
   Globe,
+  Heart,
   Image as ImageIcon,
   MapPin,
   Ticket,
   Wifi,
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
+import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
-import type { ApiResponse } from '@/types';
+import type { ApiResponse, FavoriteStatus } from '@/types';
 
 interface EventDetails {
   title: string;
@@ -57,6 +59,42 @@ const formatEventDateTime = (iso?: string): string => {
 
 export const EventDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const favoriteStatusQuery = useQuery({
+    queryKey: ['customer-favorite-status', user?.id, slug],
+    enabled: user?.role === 'customer' && Boolean(slug),
+    queryFn: async () => {
+      if (!slug) throw new Error('An event slug is required.');
+      const { data } = await apiClient.get<ApiResponse<FavoriteStatus>>(
+        `/favorites/${encodeURIComponent(slug)}`
+      );
+      if (!data.data) {
+        throw new Error(data.message || 'Favorite status was not returned.');
+      }
+      return data.data;
+    },
+  });
+  const favoriteMutation = useMutation({
+    mutationFn: async (shouldFavorite: boolean) => {
+      if (!slug) throw new Error('An event slug is required.');
+      const response = shouldFavorite
+        ? await apiClient.post<ApiResponse<FavoriteStatus>>(
+            `/favorites/${encodeURIComponent(slug)}`
+          )
+        : await apiClient.delete<ApiResponse<FavoriteStatus>>(
+            `/favorites/${encodeURIComponent(slug)}`
+          );
+      if (!response.data.data) {
+        throw new Error(response.data.message || 'Favorite status was not returned.');
+      }
+      return response.data.data;
+    },
+    onSuccess: async (status) => {
+      queryClient.setQueryData(['customer-favorite-status', user?.id, slug], status);
+      await queryClient.invalidateQueries({ queryKey: ['customer-favorites', user?.id] });
+    },
+  });
 
   const eventQuery = useQuery({
     queryKey: ['events', slug],
@@ -145,9 +183,55 @@ export const EventDetailPage: React.FC = () => {
         <div className="space-y-8 lg:col-span-2">
           {/* 2. Event Title & Description */}
           <section className="glass-card rounded-2xl p-6 sm:p-8">
-            <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-              {event.title}
-            </h1>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+                {event.title}
+              </h1>
+              {user?.role === 'customer' ? (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={
+                      favoriteStatusQuery.isPending ||
+                      favoriteStatusQuery.isError ||
+                      favoriteMutation.isPending
+                    }
+                    onClick={() =>
+                      favoriteMutation.mutate(!favoriteStatusQuery.data?.isFavorite)
+                    }
+                    aria-pressed={favoriteStatusQuery.data?.isFavorite ?? false}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-white transition hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Heart
+                      className="h-4 w-4 text-pink-400"
+                      fill={favoriteStatusQuery.data?.isFavorite ? 'currentColor' : 'none'}
+                    />
+                    {favoriteMutation.isPending
+                      ? 'Saving...'
+                      : favoriteStatusQuery.isPending
+                        ? 'Checking...'
+                        : favoriteStatusQuery.data?.isFavorite
+                          ? 'Saved'
+                          : 'Save event'}
+                  </button>
+                  {(favoriteStatusQuery.isError || favoriteMutation.isError) && (
+                    <p role="alert" className="max-w-56 text-xs text-rose-400">
+                      {favoriteStatusQuery.isError
+                        ? favoriteStatusQuery.error.message
+                        : favoriteMutation.error.message}
+                    </p>
+                  )}
+                </div>
+              ) : user ? null : (
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-white transition hover:border-indigo-400"
+                >
+                  <Heart className="h-4 w-4 text-pink-400" />
+                  Sign in to save
+                </Link>
+              )}
+            </div>
             <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-300 sm:text-base">
               {event.description}
             </p>
