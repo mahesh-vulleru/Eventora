@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ApiError } from '../../utils/ApiError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { sendResponse } from '../../utils/ApiResponse';
+import { Organizer } from '../organizers/organizer.model';
 import { Event } from './event.model';
 
 export const eventRouter = Router();
@@ -10,18 +11,31 @@ eventRouter.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const event = await Event.findOne({ slug: req.params.slug, status: 'published' })
-      .select('title description bannerUrl galleryUrls')
+      .select('title description bannerUrl galleryUrls organizerId')
       .lean();
 
     if (!event) {
       throw new ApiError(404, 'Event not found');
     }
 
+    const organizer = await Organizer.findById(event.organizerId)
+      .select('organizationName description logoUrl website verificationStatus')
+      .lean();
+
     sendResponse(res, 200, 'Event details retrieved successfully', {
       title: event.title,
       description: event.description,
       bannerUrl: event.bannerUrl,
       galleryUrls: event.galleryUrls ?? [],
+      organizer: organizer
+        ? {
+            organizationName: organizer.organizationName,
+            description: organizer.description,
+            logoUrl: organizer.logoUrl,
+            website: organizer.website,
+            isVerified: organizer.verificationStatus === 'verified',
+          }
+        : null,
     });
   })
 );

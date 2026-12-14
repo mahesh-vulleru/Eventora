@@ -1,5 +1,5 @@
 import React from 'react';
-import { Ticket } from 'lucide-react';
+import { BadgeCheck, Building2, Ticket } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -11,6 +11,13 @@ interface EventDetails {
   description: string;
   bannerUrl?: string;
   galleryUrls: string[];
+  organizer: {
+    organizationName: string;
+    description?: string;
+    logoUrl?: string;
+    website?: string;
+    isVerified: boolean;
+  } | null;
 }
 
 export const EventDetailPage: React.FC = () => {
@@ -77,6 +84,54 @@ export const EventDetailPage: React.FC = () => {
         </p>
         <h1 className="mt-3 text-3xl font-bold text-white sm:text-4xl">{eventQuery.data.title}</h1>
       </header>
+
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+          Organized by
+        </h2>
+        {eventQuery.data.organizer ? (
+          <div className="mt-4 flex items-start gap-4">
+            {eventQuery.data.organizer.logoUrl ? (
+              <img
+                src={eventQuery.data.organizer.logoUrl}
+                alt={`${eventQuery.data.organizer.organizationName} logo`}
+                className="h-14 w-14 rounded-xl border border-slate-700 object-cover"
+              />
+            ) : (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
+                <Building2 className="h-6 w-6" aria-hidden="true" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold text-white">
+                  {eventQuery.data.organizer.organizationName}
+                </h3>
+                {eventQuery.data.organizer.isVerified && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300">
+                    <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+                    Verified
+                  </span>
+                )}
+              </div>
+              {eventQuery.data.organizer.description && (
+                <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-300">
+                  {eventQuery.data.organizer.description}
+                </p>
+              )}
+              {eventQuery.data.organizer.website && (
+                <p className="mt-2 break-all text-sm text-indigo-300">
+                  {eventQuery.data.organizer.website}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-slate-400">
+            Organizer information is currently unavailable.
+          </p>
+        )}
+      </section>
 
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
         <h2 className="text-xl font-semibold text-white">About this event</h2>
