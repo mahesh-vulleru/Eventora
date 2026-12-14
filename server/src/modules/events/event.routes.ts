@@ -141,7 +141,21 @@ eventRouter.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const event = await Event.findOne({ slug: req.params.slug, status: 'published' })
-      .select('title description bannerUrl galleryUrls organizerId startDate endDate venue')
+      .select(
+        'title description bannerUrl galleryUrls organizerId startDate endDate venue.name venue.address venue.city venue.country venue.isOnline'
+      )
+      .select({
+        title: 1,
+        description: 1,
+        termsAndConditions: 1,
+        bannerUrl: 1,
+        galleryUrls: 1,
+        organizerId: 1,
+        startDate: 1,
+        endDate: 1,
+        venue: 1,
+        schedule: 1,
+      })
       .populate('organizerId', 'organizationName description logoUrl website verificationStatus')
       .lean();
 
@@ -149,6 +163,9 @@ eventRouter.get(
       throw new ApiError(404, 'Event not found');
     }
 
+    const organizer = await Organizer.findById(event.organizerId)
+      .select('organizationName description logoUrl website verificationStatus')
+      .lean();
     const ticketCategories = await TicketType.find({
       eventId: event._id,
       isActive: true,
@@ -158,6 +175,7 @@ eventRouter.get(
       )
       .sort({ price: 1, name: 1 })
       .lean();
+    const now = Date.now();
 
     const nowDate = new Date();
     const now = nowDate.getTime();
@@ -191,10 +209,44 @@ eventRouter.get(
     sendResponse(res, 200, 'Event details retrieved successfully', {
       title: event.title,
       description: event.description,
+      bannerUrl: event.bannerUrl,
+      galleryUrls: event.galleryUrls ?? [],
+      startDate: event.startDate,
+      endDate: event.endDate,
+      venue: {
+        name: event.venue.name,
+        address: event.venue.address,
+        city: event.venue.city,
+        country: event.venue.country,
+        isOnline: event.venue.isOnline,
+      },
+      organizer: organizer
+        ? {
+            organizationName: organizer.organizationName,
+            description: organizer.description,
+            logoUrl: organizer.logoUrl,
+            website: organizer.website,
+            isVerified: organizer.verificationStatus === 'verified',
+          }
+        : null,
+      ticketCategories: ticketCategories.map((ticketCategory) => {
+        const availableQuantity = Math.max(
+          0,
+          ticketCategory.quantityTotal - (ticketCategory.quantitySold ?? 0)
+      termsAndConditions: event.termsAndConditions ?? null,
       bannerUrl: event.bannerUrl ?? null,
       galleryUrls: event.galleryUrls ?? [],
       startDate: event.startDate,
       endDate: event.endDate,
+      schedule: (event.schedule ?? [])
+        .slice()
+        .sort((left, right) => left.startTime.getTime() - right.startTime.getTime())
+        .map((item) => ({
+          title: item.title,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          description: item.description,
+        })),
       venue: event.venue
         ? {
             name: event.venue.name,

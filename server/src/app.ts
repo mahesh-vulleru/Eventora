@@ -1,3 +1,4 @@
+
 import cors from 'cors';
 import express, { Application, Request, Response } from 'express';
 import helmet from 'helmet';
@@ -16,6 +17,9 @@ import { organizerRouter } from './modules/organizers/organizer.routes';
 import { paymentRouter } from './modules/payments/payment.routes';
 import { ticketRouter } from './modules/tickets/ticket.routes';
 import { userRouter } from './modules/users/user.routes';
+import { adminRouter } from './modules/admin/admin.routes';
+import { bookingRouter } from './modules/bookings/booking.routes';
+import { organizerRouter } from './modules/organizers/organizer.routes';
 
 export const createApp = (): Application => {
   const app = express();
@@ -52,6 +56,11 @@ export const createApp = (): Application => {
   app.use('/api/v1/checkin', checkinRouter);
   app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1/notifications', notificationRouter);
+  // API Routes
+  app.use('/api/v1/events', eventRouter);
+  app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/bookings', bookingRouter);
+  app.use('/api/v1/organizer', organizerRouter);
 
   // 404 & Centralized Error Handling
   app.use(notFoundHandler);
