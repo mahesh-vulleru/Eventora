@@ -1,11 +1,12 @@
 import React from 'react';
-import { CalendarDays, IndianRupee, QrCode, Users } from 'lucide-react';
+import { CalendarDays, IndianRupee, QrCode } from 'lucide-react';
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
 import { TotalEventsCard } from '@/components/organizer/TotalEventsCard';
 import { PublishedEventsCard } from '@/components/organizer/PublishedEventsCard';
 import { DraftEventsCard } from '@/components/organizer/DraftEventsCard';
 import { PendingApprovalEventsCard } from '@/components/organizer/PendingApprovalEventsCard';
+import { TotalTicketsSoldCard } from '@/components/organizer/TotalTicketsSoldCard';
 
 export const OrganizerOverviewPage: React.FC = () => {
   return (
@@ -17,13 +18,13 @@ export const OrganizerOverviewPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
         <TotalEventsCard />
         <PublishedEventsCard />
         <DraftEventsCard />
         <PendingApprovalEventsCard />
+        <TotalTicketsSoldCard />
         <StatCard label="Active Events" value="—" hint="Connects to /api/v1/organizer/events" icon={CalendarDays} />
-        <StatCard label="Tickets Sold" value="—" hint="Connects to /api/v1/organizer/bookings" icon={Users} />
         <StatCard label="Gross Revenue" value="—" hint="Connects to /api/v1/organizer/analytics" icon={IndianRupee} />
         <StatCard label="Check-Ins Today" value="—" hint="Connects to /api/v1/checkin/stats" icon={QrCode} />
       </div>
