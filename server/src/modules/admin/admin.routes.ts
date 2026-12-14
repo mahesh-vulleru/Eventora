@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate, authorizeRoles } from '../../middleware/auth';
+import { AuditLog } from '../auth/auditLog.model';
 import { sendResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { Booking } from '../bookings/booking.model';
@@ -33,6 +34,26 @@ adminRouter.get(
       totalBookings: confirmedBookings.length,
       totalRevenue,
     });
+  })
+);
+
+adminRouter.get(
+  '/activities/recent',
+  asyncHandler(async (_req, res) => {
+    const auditLogs = await AuditLog.find()
+      .select('action entityType createdAt')
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean();
+
+    const activities = auditLogs.map((log) => ({
+      id: String(log._id),
+      description: `${log.action} ${log.entityType}`,
+      type: log.entityType,
+      timestamp: log.createdAt,
+    }));
+
+    sendResponse(res, 200, 'Recent platform activities retrieved successfully', activities);
   })
 );
 
@@ -76,5 +97,29 @@ adminRouter.get(
       { $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$totalAmount' } } },
     ]);
     sendResponse(res, 200, 'Reports retrieved', { revenueByStatus });
+  })
+);
+adminRouter.get(
+  '/stats/registered-users',
+  authenticate,
+  authorizeRoles('admin'),
+  asyncHandler(async (_req, res) => {
+    const [count, organizerCount, eventCount, bookingCount, publishedEventCount, activeCustomerCount] = await Promise.all([
+      User.countDocuments({ role: 'customer' }),
+      User.countDocuments({ role: 'organizer' }),
+      Event.countDocuments({}),
+      Booking.countDocuments({}),
+      Event.countDocuments({ status: 'published' }),
+      User.countDocuments({ role: 'customer', isActive: true }),
+    ]);
+
+    sendResponse(res, 200, 'Registered account counts retrieved successfully', {
+      count,
+      organizerCount,
+      eventCount,
+      bookingCount,
+      publishedEventCount,
+      activeCustomerCount,
+    });
   })
 );

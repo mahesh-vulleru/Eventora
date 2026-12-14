@@ -141,9 +141,6 @@ eventRouter.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const event = await Event.findOne({ slug: req.params.slug, status: 'published' })
-      .select(
-        'title description bannerUrl galleryUrls organizerId startDate endDate venue.name venue.address venue.city venue.country venue.isOnline'
-      )
       .select({
         title: 1,
         description: 1,
@@ -163,23 +160,15 @@ eventRouter.get(
       throw new ApiError(404, 'Event not found');
     }
 
-    const organizer = await Organizer.findById(event.organizerId)
-      .select('organizationName description logoUrl website verificationStatus')
-      .lean();
     const ticketCategories = await TicketType.find({
       eventId: event._id,
       isActive: true,
     })
-      .select(
-        'name description price currency quantityTotal quantitySold salesStartAt salesEndAt'
-      )
+      .select('name description price currency quantityTotal quantitySold salesStartAt salesEndAt')
       .sort({ price: 1, name: 1 })
       .lean();
-
-    const nowDate = new Date();
-    const now = nowDate.getTime();
-
-    const ticketTypeIds = ticketCategories.map((tc) => tc._id);
+    const now = new Date();
+    const ticketTypeIds = ticketCategories.map((ticketCategory) => ticketCategory._id);
     const activeHolds =
       ticketTypeIds.length > 0
         ? await InventoryHold.aggregate<{ _id: { toString(): string }; held: number }>([
@@ -187,7 +176,7 @@ eventRouter.get(
               $match: {
                 ticketTypeId: { $in: ticketTypeIds },
                 status: 'active',
-                expiresAt: { $gt: nowDate },
+                expiresAt: { $gt: now },
               },
             },
             {
@@ -198,12 +187,10 @@ eventRouter.get(
             },
           ])
         : [];
-
     const heldByTicketType = new Map<string, number>(
-      activeHolds.map((h) => [h._id.toString(), h.held])
+      activeHolds.map((hold): [string, number] => [hold._id.toString(), hold.held])
     );
-
-    const organizerDoc = event.organizerId as unknown as PopulatedOrganizer | null;
+    const organizer = event.organizerId as unknown as PopulatedOrganizer | null;
 
     sendResponse(res, 200, 'Event details retrieved successfully', {
       title: event.title,
@@ -231,14 +218,13 @@ eventRouter.get(
             isOnline: Boolean(event.venue.isOnline),
           }
         : null,
-      organizer: organizerDoc
+      organizer: organizer
         ? {
-            organizationName: organizerDoc.organizationName,
-            description: organizerDoc.description ?? '',
-            logoUrl: organizerDoc.logoUrl ?? null,
-            website: organizerDoc.website ?? null,
-            isVerified: organizerDoc.verificationStatus === 'verified',
-            verificationStatus: organizerDoc.verificationStatus,
+            organizationName: organizer.organizationName,
+            description: organizer.description ?? '',
+            logoUrl: organizer.logoUrl ?? null,
+            website: organizer.website ?? null,
+            verificationStatus: organizer.verificationStatus,
           }
         : null,
       ticketCategories: ticketCategories.map((ticketCategory) => {
@@ -250,9 +236,9 @@ eventRouter.get(
         const availability =
           availableQuantity === 0
             ? 'sold_out'
-            : ticketCategory.salesStartAt && ticketCategory.salesStartAt.getTime() > now
+            : ticketCategory.salesStartAt && ticketCategory.salesStartAt.getTime() > now.getTime()
               ? 'upcoming'
-              : ticketCategory.salesEndAt && ticketCategory.salesEndAt.getTime() <= now
+              : ticketCategory.salesEndAt && ticketCategory.salesEndAt.getTime() <= now.getTime()
                 ? 'ended'
                 : 'available';
 

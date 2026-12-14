@@ -7,6 +7,8 @@ export interface EventScheduleItem {
   description?: string;
 }
 
+export type EventApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export interface IEvent extends Document {
   organizerId: Types.ObjectId;
   categoryId: Types.ObjectId;
@@ -29,6 +31,7 @@ export interface IEvent extends Document {
   endDate: Date;
   schedule: EventScheduleItem[];
   status: 'draft' | 'published' | 'cancelled' | 'completed';
+  approvalStatus: EventApprovalStatus;
   isFeatured: boolean;
   tags: string[];
   createdAt: Date;
@@ -68,6 +71,12 @@ const eventSchema = new Schema<IEvent>(
       type: String,
       enum: ['draft', 'published', 'cancelled', 'completed'],
       default: 'draft',
+      index: true,
+    },
+    approvalStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'pending',
       index: true,
     },
     isFeatured: { type: Boolean, default: false, index: true },

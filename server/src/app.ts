@@ -11,6 +11,7 @@ import { bookingRouter } from './modules/bookings/booking.routes';
 import { categoryRouter } from './modules/categories/category.routes';
 import { checkinRouter } from './modules/checkin/checkin.routes';
 import { eventRouter } from './modules/events/event.routes';
+import { favoriteRouter } from './modules/users/favorite.routes';
 import { notificationRouter } from './modules/notifications/notification.routes';
 import { organizerRouter } from './modules/organizers/organizer.routes';
 import { paymentRouter } from './modules/payments/payment.routes';
@@ -42,7 +43,9 @@ export const createApp = (): Application => {
   app.use('/api/v1/users', userRouter);
   app.use('/api/v1/categories', categoryRouter);
   app.use('/api/v1/events', eventRouter);
+  app.use('/api/v1/favorites', favoriteRouter);
   app.use('/api/v1/organizers', organizerRouter);
+  app.use('/api/v1/organizer', organizerRouter);
   app.use('/api/v1/tickets', ticketRouter);
   app.use('/api/v1/bookings', bookingRouter);
   app.use('/api/v1/payments', paymentRouter);

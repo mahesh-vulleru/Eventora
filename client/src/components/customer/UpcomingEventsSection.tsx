@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
 import { EmptyState } from '@/components/common/EmptyState';
+import type { ApiResponse } from '@/types';
 
 interface Venue {
   name: string;
@@ -110,9 +111,13 @@ export const UpcomingEventsSection: React.FC = () => {
         setIsLoading(true);
         setError(null);
         setNeedsLogin(false);
-        const response = await apiClient.get<UpcomingBookingsResponse>('/bookings/my');
-        setBookings(response.data.bookings ?? []);
-        setCount(response.data.count ?? 0);
+        const response = await apiClient.get<ApiResponse<UpcomingBookingsResponse>>('/bookings/my');
+        const result = response.data.data;
+        if (!result) {
+          throw new Error(response.data.message || 'Upcoming bookings were not returned.');
+        }
+        setBookings(result.bookings);
+        setCount(result.count);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to fetch upcoming events';
         if (message.toLowerCase().includes('authentication') || message.toLowerCase().includes('token')) {

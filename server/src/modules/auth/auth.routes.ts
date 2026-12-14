@@ -1,66 +1,102 @@
-import bcrypt from 'bcryptjs';
 import { Router } from 'express';
-import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import jwt, { SignOptions } from 'jsonwebtoken';
 import { z } from 'zod';
 import { env } from '../../config/env';
-import { authenticate } from '../../middleware/auth';
+import { authenticate, type AuthPayload } from '../../middleware/auth';
 import { validateRequest } from '../../middleware/validate';
 import { ApiError } from '../../utils/ApiError';
 import { sendResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { User } from '../users/user.model';
 
-export const authRouter = Router();
-
 const registerSchema = z.object({
   body: z.object({
-    name: z.string().min(2).max(80),
-    email: z.string().email(),
-    password: z.string().min(8).max(128),
-    role: z.enum(['customer', 'organizer']).optional().default('customer'),
+    name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email().max(254),
+    password: z.string().min(8).max(72),
   }),
 });
 
 const loginSchema = z.object({
   body: z.object({
-    email: z.string().email(),
-    password: z.string().min(1),
+    email: z.string().trim().email().max(254),
+    password: z.string().min(1).max(72),
   }),
 });
 
-const signToken = (userId: string, email: string, role: 'customer' | 'organizer' | 'admin') => {
-  return jwt.sign({ userId, email, role }, env.JWT_SECRET, {
-    expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
-  });
-};
+const createToken = (user: {
+  _id: { toString(): string };
+  email: string;
+  role: AuthPayload['role'];
+}): string =>
+  jwt.sign(
+    {
+      userId: user._id.toString(),
+      email: user.email,
+      role: user.role,
+    } satisfies AuthPayload,
+    env.JWT_SECRET,
+    { expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'] }
+  );
+
+const serializeUser = (user: {
+  _id: { toString(): string };
+  name: string;
+  email: string;
+  role: AuthPayload['role'];
+  avatarUrl?: string;
+}) => ({
+  id: user._id.toString(),
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  avatarUrl: user.avatarUrl,
+});
+
+export const authRouter = Router();
 
 authRouter.post(
   '/register',
   validateRequest(registerSchema),
   asyncHandler(async (req, res) => {
-    const { name, email, password, role } = req.body;
-    const existing = await User.findOne({ email: email.toLowerCase() }).lean();
-    if (existing) {
-      throw new ApiError(409, 'An account with this email already exists');
+    const name: string = req.body.name.trim();
+    const email: string = req.body.email.trim().toLowerCase();
+    const password: string = req.body.password;
+
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+      throw new ApiError(400, 'Password must be no more than 72 bytes.');
+    }
+
+    if (await User.exists({ email })) {
+      throw new ApiError(409, 'An account with this email already exists.');
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await User.create({
-      name,
-      email: email.toLowerCase(),
-      passwordHash,
-      role,
-    });
 
-    const token = signToken(user._id.toString(), user.email, user.role);
-    sendResponse(res, 201, 'Registration successful', {
-      token,
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
+    let user;
+    try {
+      user = await User.create({
+        name,
+        email,
+        passwordHash,
+        role: 'customer',
+      });
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 11000
+      ) {
+        throw new ApiError(409, 'An account with this email already exists.');
+      }
+      throw error;
+    }
+
+    sendResponse(res, 201, 'Account created successfully', {
+      token: createToken(user),
+      user: serializeUser(user),
     });
   })
 );
@@ -69,39 +105,26 @@ authRouter.post(
   '/login',
   validateRequest(loginSchema),
   asyncHandler(async (req, res) => {
-    const { email, password } = req.body;
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+passwordHash');
-    if (!user || !user.isActive) {
-      throw new ApiError(401, 'Invalid email or password');
-    }
+    const email: string = req.body.email.trim().toLowerCase();
+    const password: string = req.body.password;
+    const user = await User.findOne({ email }).select('+passwordHash');
 
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
-    if (!isMatch) {
-      throw new ApiError(401, 'Invalid email or password');
+    if (
+      !user ||
+      !user.isActive ||
+      Buffer.byteLength(password, 'utf8') > 72 ||
+      !(await bcrypt.compare(password, user.passwordHash))
+    ) {
+      throw new ApiError(401, 'Invalid email or password.');
     }
 
     user.lastLoginAt = new Date();
     await user.save();
 
-    const token = signToken(user._id.toString(), user.email, user.role);
-    sendResponse(res, 200, 'Login successful', {
-      token,
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        avatarUrl: user.avatarUrl,
-      },
+    sendResponse(res, 200, 'Signed in successfully', {
+      token: createToken(user),
+      user: serializeUser(user),
     });
-  })
-);
-
-authRouter.post(
-  '/logout',
-  authenticate,
-  asyncHandler(async (_req, res) => {
-    sendResponse(res, 200, 'Logged out successfully');
   })
 );
 
@@ -109,18 +132,18 @@ authRouter.get(
   '/me',
   authenticate,
   asyncHandler(async (req, res) => {
-    const user = await User.findById(req.user?.userId).select('-passwordHash').lean();
-    if (!user) {
-      throw new ApiError(404, 'User not found');
+    const userId = req.user?.userId;
+    if (!userId) {
+      throw new ApiError(401, 'Authentication required.');
     }
-    sendResponse(res, 200, 'Profile retrieved successfully', {
-      id: user._id.toString(),
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      avatarUrl: user.avatarUrl,
-      phone: user.phone,
-      isVerified: user.isVerified,
+
+    const user = await User.findById(userId);
+    if (!user || !user.isActive) {
+      throw new ApiError(401, 'Account is unavailable.');
+    }
+
+    sendResponse(res, 200, 'Current user retrieved successfully', {
+      user: serializeUser(user),
     });
   })
 );
