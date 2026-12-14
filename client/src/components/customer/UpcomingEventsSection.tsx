@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, Clock, MapPin, TicketCheck, AlertCircle, Loader2, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
 import { EmptyState } from '@/components/common/EmptyState';
 import type { ApiResponse } from '@/types';
@@ -89,16 +91,26 @@ const getStatusBadge = (status: string) => {
 };
 
 export const UpcomingEventsSection: React.FC = () => {
+  const { isAuthenticated } = useAuth();
+  const hasToken = Boolean(localStorage.getItem('eventora_token'));
+  const canFetchBookings = isAuthenticated && hasToken;
+
   const [bookings, setBookings] = useState<BookingData[]>([]);
   const [count, setCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(canFetchBookings);
   const [error, setError] = useState<string | null>(null);
+  const [needsLogin, setNeedsLogin] = useState(!canFetchBookings);
 
   useEffect(() => {
+    if (!canFetchBookings) {
+      return;
+    }
+
     const fetchUpcomingBookings = async () => {
       try {
         setIsLoading(true);
         setError(null);
+        setNeedsLogin(false);
         const response = await apiClient.get<ApiResponse<UpcomingBookingsResponse>>('/bookings/my');
         const result = response.data.data;
         if (!result) {
@@ -107,14 +119,37 @@ export const UpcomingEventsSection: React.FC = () => {
         setBookings(result.bookings);
         setCount(result.count);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch upcoming events');
+        const message = err instanceof Error ? err.message : 'Failed to fetch upcoming events';
+        if (message.toLowerCase().includes('authentication') || message.toLowerCase().includes('token')) {
+          localStorage.removeItem('eventora_token');
+          setNeedsLogin(true);
+        } else {
+          setError(message);
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchUpcomingBookings();
-  }, []);
+  }, [canFetchBookings]);
+
+  if (needsLogin) {
+    return (
+      <section className="glass-card rounded-2xl p-6 text-center space-y-3">
+        <h2 className="text-xl font-semibold">Upcoming Events</h2>
+        <p className="text-sm text-[var(--text-muted)]">
+          Sign in with your Eventora account to view your upcoming bookings and tickets.
+        </p>
+        <Link
+          to="/login"
+          className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#C9A45C] to-[#9B7835] px-5 py-2.5 text-sm font-semibold text-[#101010] shadow-lg shadow-[#C9A45C]/20 hover:opacity-95"
+        >
+          Sign In to View Bookings
+        </Link>
+      </section>
+    );
+  }
 
   if (isLoading) {
     return (
