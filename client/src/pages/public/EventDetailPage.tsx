@@ -9,6 +9,13 @@ import type { ApiResponse } from '@/types';
 interface EventDetails {
   title: string;
   description: string;
+  ticketCategories: Array<{
+    id: string;
+    name: string;
+    description?: string;
+    price: number;
+    currency: string;
+  }>;
 }
 
 export const EventDetailPage: React.FC = () => {
@@ -73,6 +80,37 @@ export const EventDetailPage: React.FC = () => {
         <p className="mt-4 whitespace-pre-line leading-7 text-slate-300">
           {eventQuery.data.description}
         </p>
+      </section>
+
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
+        <h2 className="text-xl font-semibold text-white">Ticket categories</h2>
+        {eventQuery.data.ticketCategories.length > 0 ? (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {eventQuery.data.ticketCategories.map((category) => (
+              <article
+                key={category.id}
+                className="rounded-xl border border-slate-800 bg-slate-950/60 p-5"
+              >
+                <h3 className="font-semibold text-white">{category.name}</h3>
+                {category.description && (
+                  <p className="mt-2 text-sm leading-6 text-slate-400">{category.description}</p>
+                )}
+                <p className="mt-4 text-lg font-semibold text-indigo-300">
+                  {category.currency}{' '}
+                  {category.price.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                  <span className="ml-1 text-xs font-normal text-slate-500">per ticket</span>
+                </p>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-slate-400">
+            No ticket categories are listed for this event yet.
+          </p>
+        )}
       </section>
     </article>
   );
