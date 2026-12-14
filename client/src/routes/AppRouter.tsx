@@ -8,6 +8,7 @@ import { PublicLayout } from '@/layouts/PublicLayout';
 import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
 import { AdminCustomersPage } from '@/pages/admin/AdminCustomersPage';
 import { CustomerOverviewPage } from '@/pages/customer/CustomerOverviewPage';
+import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
@@ -34,17 +35,7 @@ export const AppRouter: React.FC = () => {
         <Route element={<ProtectedRoute allowedRoles={['customer']} />}>
           <Route path="/app" element={<CustomerLayout />}>
             <Route index element={<CustomerOverviewPage />} />
-            <Route
-              path="bookings"
-              element={
-                <SectionPlaceholder
-                  title="My Bookings"
-                  subtitle="View booking history, statuses, and receipts."
-                  endpoint="GET /api/v1/bookings/my"
-                  owner="Member 1 (Customer)"
-                />
-              }
-            />
+            <Route path="bookings" element={<MyBookingsPage />} />
             <Route
               path="tickets"
               element={
