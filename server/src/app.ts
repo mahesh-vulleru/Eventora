@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import { env } from './config/env';
 import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
+import { eventRouter } from './modules/events/event.routes';
 
 export const createApp = (): Application => {
   const app = express();
@@ -28,6 +29,8 @@ export const createApp = (): Application => {
       message: 'Eventora API is running',
     });
   });
+
+  app.use('/api/v1/events', eventRouter);
 
   // 404 & Centralized Error Handling
   app.use(notFoundHandler);

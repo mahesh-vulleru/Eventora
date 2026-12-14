@@ -20,9 +20,12 @@ Base URL: `/api/v1`
 }
 ```
 
+## Implemented Module Endpoints
+- **Events**: `GET /events/:slug` (published event title and description)
+
 ## Planned Module Endpoints (Phase 2+)
 - **Auth**: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
-- **Events**: `GET /events`, `GET /events/:slug`, `POST /organizer/events`
+- **Events**: `GET /events`, `POST /organizer/events`
 - **Bookings & Tickets**: `POST /bookings`, `GET /bookings/my`, `GET /tickets/my`
 - **Check-In**: `POST /checkin/scan`
 - **Admin**: `GET /admin/users`, `GET /admin/organizers`, `GET /admin/transactions`
