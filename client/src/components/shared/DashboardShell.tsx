@@ -34,7 +34,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
   return (
     <div className="min-h-screen bg-[#070B19] text-slate-100 flex">
-      {/* Mobile overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
@@ -42,7 +41,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-50 w-64 border-r border-slate-800/80 bg-[#0B1124]/95 backdrop-blur-xl transition-transform duration-200 lg:static lg:translate-x-0',
@@ -93,7 +91,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         </nav>
       </aside>
 
-      {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-800/80 bg-[#070B19]/85 px-4 backdrop-blur-xl sm:px-6">
           <div className="flex items-center gap-3">
