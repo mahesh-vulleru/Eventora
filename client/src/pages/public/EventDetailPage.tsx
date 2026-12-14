@@ -1,5 +1,12 @@
 import React from 'react';
-import { BadgeCheck, Building2, CalendarDays, MapPin, Ticket } from 'lucide-react';
+import {
+  BadgeCheck,
+  Building2,
+  CalendarDays,
+  ExternalLink,
+  MapPin,
+  Ticket,
+} from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -82,6 +89,11 @@ export const EventDetailPage: React.FC = () => {
     );
   }
 
+  const venue = eventQuery.data.venue;
+  const mapLocation = [venue.name, venue.address, venue.city, venue.country]
+    .filter(Boolean)
+    .join(', ');
+
   return (
     <article className="mx-auto max-w-5xl space-y-8 px-4 py-12 sm:px-6 lg:px-8">
       {eventQuery.data.bannerUrl && (
@@ -126,19 +138,49 @@ export const EventDetailPage: React.FC = () => {
           <MapPin className="h-5 w-5 text-indigo-300" aria-hidden="true" />
           <h2 className="text-lg font-semibold text-white">Venue</h2>
         </div>
-        <h3 className="mt-4 font-medium text-white">{eventQuery.data.venue.name}</h3>
+        <h3 className="mt-4 font-medium text-white">{venue.name}</h3>
         <p className="mt-1 text-sm text-slate-300">
-          {eventQuery.data.venue.isOnline
+          {venue.isOnline
             ? 'Online event'
             : [
-                eventQuery.data.venue.address,
-                eventQuery.data.venue.city,
-                eventQuery.data.venue.country,
+                venue.address,
+                venue.city,
+                venue.country,
               ]
                 .filter(Boolean)
                 .join(', ') || 'Venue address has not been provided.'}
         </p>
       </section>
+
+      {!venue.isOnline && (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-white">Interactive map</h2>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapLocation)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 text-sm font-medium text-indigo-300 hover:text-indigo-200"
+            >
+              Open in Google Maps
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </a>
+          </div>
+          {mapLocation ? (
+            <iframe
+              title={`Map showing ${venue.name}`}
+              src={`https://www.google.com/maps?q=${encodeURIComponent(mapLocation)}&output=embed`}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              className="mt-4 h-72 w-full rounded-xl border border-slate-800"
+            />
+          ) : (
+            <p className="mt-4 text-sm text-slate-400">
+              A map is unavailable because this venue has no location details.
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
