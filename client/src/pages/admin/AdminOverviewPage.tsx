@@ -1,9 +1,35 @@
 import React from 'react';
 import { Building2, CreditCard, ShieldAlert, Users } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
+import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
+
+interface RegisteredUserCount {
+  count: number;
+}
 
 export const AdminOverviewPage: React.FC = () => {
+  const registeredUsersQuery = useQuery({
+    queryKey: ['admin', 'registered-user-count'],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<RegisteredUserCount>>(
+        '/admin/stats/registered-users'
+      );
+      if (typeof data.data?.count !== 'number') {
+        throw new Error(data.message || 'Registered user count was not returned.');
+      }
+      return data.data.count;
+    },
+  });
+
+  const registeredUsersValue = registeredUsersQuery.isPending
+    ? 'Loading…'
+    : registeredUsersQuery.isError
+      ? 'Unavailable'
+      : String(registeredUsersQuery.data);
+
   return (
     <div className="space-y-6">
       <div>
@@ -14,7 +40,12 @@ export const AdminOverviewPage: React.FC = () => {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total Users" value="—" hint="Connects to /api/v1/admin/users" icon={Users} />
+        <StatCard
+          label="Total Registered Users"
+          value={registeredUsersValue}
+          hint={registeredUsersQuery.isError ? 'Unable to load customer count' : 'Customer accounts only'}
+          icon={Users}
+        />
         <StatCard label="Verified Organizers" value="—" hint="Connects to /api/v1/admin/organizers" icon={Building2} />
         <StatCard label="Platform Volume" value="—" hint="Connects to /api/v1/admin/transactions" icon={CreditCard} />
         <StatCard label="Pending Reviews" value="—" hint="Connects to /api/v1/admin/reports" icon={ShieldAlert} />
