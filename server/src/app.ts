@@ -1,3 +1,4 @@
+
 import cors from 'cors';
 import express, { Application, Request, Response } from 'express';
 import helmet from 'helmet';
@@ -7,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
 import { eventRouter } from './modules/events/event.routes';
 import { adminRouter } from './modules/admin/admin.routes';
+import { bookingRouter } from './modules/bookings/booking.routes';
 
 export const createApp = (): Application => {
   const app = express();
@@ -31,8 +33,10 @@ export const createApp = (): Application => {
     });
   });
 
+  // API Routes
   app.use('/api/v1/events', eventRouter);
   app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/bookings', bookingRouter);
 
   // 404 & Centralized Error Handling
   app.use(notFoundHandler);
