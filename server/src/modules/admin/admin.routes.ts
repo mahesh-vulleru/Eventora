@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate, authorizeRoles } from '../../middleware/auth';
 import { AuditLog } from '../auth/auditLog.model';
+import { ApiError } from '../../utils/ApiError';
 import { sendResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { Booking } from '../bookings/booking.model';
@@ -106,8 +107,41 @@ adminRouter.get(
 adminRouter.get(
   '/users',
   asyncHandler(async (_req, res) => {
-    const users = await User.find().select('-passwordHash').sort({ createdAt: -1 }).limit(100).lean();
-    sendResponse(res, 200, 'Users retrieved', users);
+    const requestedPage = Number(_req.query.page ?? 1);
+    const requestedLimit = Number(_req.query.limit ?? 10);
+    if (!Number.isInteger(requestedPage) || requestedPage < 1) {
+      throw new ApiError(400, 'Page must be a positive integer');
+    }
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 100) {
+      throw new ApiError(400, 'Limit must be an integer between 1 and 100');
+    }
+
+    const filter = { role: 'customer' as const };
+    const [customers, total] = await Promise.all([
+      User.find(filter)
+        .select('name email isActive createdAt')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((requestedPage - 1) * requestedLimit)
+        .limit(requestedLimit)
+        .lean(),
+      User.countDocuments(filter),
+    ]);
+
+    sendResponse(res, 200, 'Customers retrieved successfully', {
+      customers: customers.map((customer) => ({
+        id: String(customer._id),
+        name: customer.name,
+        email: customer.email,
+        isActive: Boolean(customer.isActive),
+        registeredAt: customer.createdAt,
+      })),
+      pagination: {
+        page: requestedPage,
+        limit: requestedLimit,
+        total,
+        totalPages: Math.ceil(total / requestedLimit),
+      },
+    });
   })
 );
 
