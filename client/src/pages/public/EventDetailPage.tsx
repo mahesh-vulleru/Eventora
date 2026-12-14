@@ -92,7 +92,10 @@ export const EventDetailPage: React.FC = () => {
     },
     onSuccess: async (status) => {
       queryClient.setQueryData(['customer-favorite-status', user?.id, slug], status);
-      await queryClient.invalidateQueries({ queryKey: ['customer-favorites', user?.id] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['customer-favorites', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['customer-recommended-events', user?.id] }),
+      ]);
     },
   });
 
@@ -123,9 +126,14 @@ export const EventDetailPage: React.FC = () => {
       }
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ['customer-recently-viewed', user?.id],
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['customer-recently-viewed', user?.id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['customer-recommended-events', user?.id],
+        }),
+      ]);
     },
   });
 

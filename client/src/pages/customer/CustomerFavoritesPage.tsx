@@ -45,7 +45,12 @@ export const CustomerFavoritesPage: React.FC = () => {
         ['customer-favorite-status', user?.id, slug],
         { isFavorite: false } satisfies FavoriteStatus
       );
-      await queryClient.invalidateQueries({ queryKey: ['customer-favorites', user?.id] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['customer-favorites', user?.id] }),
+        queryClient.invalidateQueries({
+          queryKey: ['customer-recommended-events', user?.id],
+        }),
+      ]);
     },
   });
 

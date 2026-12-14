@@ -27,6 +27,7 @@ Base URL: `/api/v1`
 - **Bookings**: `POST /bookings`, `GET /bookings/my`, `GET /bookings/my/all`, `GET /bookings/my/summary`, `GET /bookings/:id`, `POST /bookings/:id/cancel` (customer Bearer token required)
 - **Favorites**: `GET /favorites`, `GET /favorites/:slug`, `POST /favorites/:slug`, `DELETE /favorites/:slug` (customer Bearer token required)
 - **Recently Viewed**: `GET /users/me/recently-viewed`, `POST /users/me/recently-viewed/:slug` (customer Bearer token required; returns the 8 most recently viewed published events)
+- **Recommendations**: `GET /recommendations/events` (customer Bearer token required; returns upcoming events ranked from saved/viewed categories, with featured upcoming events as fallback)
 
 ## Planned Module Endpoints (Phase 2+)
 - **Events**: `GET /events`, `POST /organizer/events`

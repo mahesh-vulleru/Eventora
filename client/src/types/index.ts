@@ -60,3 +60,24 @@ export interface RecentlyViewedEvents {
   count: number;
 }
 
+export interface RecommendedEvent {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  bannerUrl: string | null;
+  startDate: string;
+  venue: {
+    name: string;
+    city: string;
+    country: string;
+    isOnline: boolean;
+  } | null;
+  recommendationReason: string;
+}
+
+export interface RecommendedEvents {
+  events: RecommendedEvent[];
+  count: number;
+}
+
