@@ -7,6 +7,7 @@ import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
 import { eventRouter } from './modules/events/event.routes';
 import { bookingRouter } from './modules/bookings/booking.routes';
+import { organizerRouter } from './modules/organizers/organizer.routes';
 
 export const createApp = (): Application => {
   const app = express();
@@ -33,6 +34,7 @@ export const createApp = (): Application => {
 
   app.use('/api/v1/events', eventRouter);
   app.use('/api/v1/bookings', bookingRouter);
+  app.use('/api/v1/organizer', organizerRouter);
 
   // 404 & Centralized Error Handling
   app.use(notFoundHandler);
