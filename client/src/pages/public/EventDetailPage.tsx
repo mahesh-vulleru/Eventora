@@ -1,5 +1,5 @@
 import React from 'react';
-import { BadgeCheck, Building2, Ticket } from 'lucide-react';
+import { BadgeCheck, Building2, CalendarDays, Ticket } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -11,6 +11,8 @@ interface EventDetails {
   description: string;
   bannerUrl?: string;
   galleryUrls: string[];
+  startDate: string;
+  endDate: string;
   organizer: {
     organizationName: string;
     description?: string;
@@ -19,6 +21,11 @@ interface EventDetails {
     isVerified: boolean;
   } | null;
 }
+
+const eventDateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
 
 export const EventDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -84,6 +91,28 @@ export const EventDetailPage: React.FC = () => {
         </p>
         <h1 className="mt-3 text-3xl font-bold text-white sm:text-4xl">{eventQuery.data.title}</h1>
       </header>
+
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+        <div className="flex items-center gap-3">
+          <CalendarDays className="h-5 w-5 text-indigo-300" aria-hidden="true" />
+          <h2 className="text-lg font-semibold text-white">Date and time</h2>
+        </div>
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <dt className="text-sm text-slate-400">Starts</dt>
+            <dd className="mt-1 font-medium text-white">
+              {eventDateTimeFormatter.format(new Date(eventQuery.data.startDate))}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-slate-400">Ends</dt>
+            <dd className="mt-1 font-medium text-white">
+              {eventDateTimeFormatter.format(new Date(eventQuery.data.endDate))}
+            </dd>
+          </div>
+        </dl>
+        <p className="mt-4 text-xs text-slate-500">Times are shown in your local timezone.</p>
+      </section>
 
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">

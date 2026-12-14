@@ -11,7 +11,7 @@ eventRouter.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const event = await Event.findOne({ slug: req.params.slug, status: 'published' })
-      .select('title description bannerUrl galleryUrls organizerId')
+      .select('title description bannerUrl galleryUrls organizerId startDate endDate')
       .lean();
 
     if (!event) {
@@ -27,6 +27,8 @@ eventRouter.get(
       description: event.description,
       bannerUrl: event.bannerUrl,
       galleryUrls: event.galleryUrls ?? [],
+      startDate: event.startDate,
+      endDate: event.endDate,
       organizer: organizer
         ? {
             organizationName: organizer.organizationName,
