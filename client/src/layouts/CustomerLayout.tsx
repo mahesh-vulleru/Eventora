@@ -19,3 +19,4 @@ export const CustomerLayout: React.FC = () => {
     />
   );
 };
+

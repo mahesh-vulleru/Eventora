@@ -37,3 +37,4 @@ export const CustomerOverviewPage: React.FC = () => {
     </div>
   );
 };
+

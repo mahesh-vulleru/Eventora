@@ -34,3 +34,4 @@ export const IntegrationReadyCard: React.FC<IntegrationReadyCardProps> = ({
     </div>
   );
 };
+
