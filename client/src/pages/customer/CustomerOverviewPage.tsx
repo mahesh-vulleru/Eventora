@@ -3,6 +3,7 @@ import { CalendarCheck, Heart, Ticket, Wallet, Sunrise, Sun, Moon, Sparkles } fr
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
 import { useAuth } from '@/contexts/AuthContext';
+import { UpcomingEventsSection } from '@/components/customer/UpcomingEventsSection';
 
 const getTimeGreeting = (): { greeting: string; icon: React.ElementType } => {
   const hour = new Date().getHours();
@@ -51,6 +52,8 @@ export const CustomerOverviewPage: React.FC = () => {
           Your upcoming events, active QR tickets, and saved favorites.
         </p>
       </div>
+
+      <UpcomingEventsSection />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Upcoming Bookings" value="—" hint="Connects to /api/v1/bookings" icon={CalendarCheck} />
