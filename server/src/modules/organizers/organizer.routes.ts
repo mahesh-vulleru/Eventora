@@ -9,6 +9,7 @@ import { Booking } from '../bookings/booking.model';
 import { Event } from '../events/event.model';
 import { Organizer } from './organizer.model';
 import { OrganizerMember } from './organizerMember.model';
+import { Ticket } from '../tickets/ticket.model';
 import { Types } from 'mongoose';
 
 export const organizerRouter = Router();
@@ -35,6 +36,7 @@ organizerRouter.get(
         totalBookings: 0,
         totalRevenue: 0,
         totalTicketsSold: 0,
+        totalAttendees: 0,
       });
     }
 
@@ -53,12 +55,36 @@ organizerRouter.get(
       0
     );
 
+    // Count unique attendees per event (by email), excluding cancelled/refunded
+    const validTickets = await Ticket.find({
+      eventId: { $in: eventIds },
+      status: { $in: ['valid', 'checked_in'] },
+    })
+      .select('eventId attendeeEmail')
+      .lean();
+
+    // Deduplicate attendees per event
+    const attendeesByEvent = new Map<string, Set<string>>();
+    validTickets.forEach((ticket) => {
+      const eventId = ticket.eventId.toString();
+      if (!attendeesByEvent.has(eventId)) {
+        attendeesByEvent.set(eventId, new Set());
+      }
+      attendeesByEvent.get(eventId)!.add(ticket.attendeeEmail.toLowerCase());
+    });
+
+    const totalAttendees = Array.from(attendeesByEvent.values()).reduce(
+      (sum, emails) => sum + emails.size,
+      0
+    );
+
     sendResponse(res, 200, 'Organizer dashboard retrieved', {
       organizer,
       totalEvents: events.length,
       totalBookings: bookings.length,
       totalRevenue,
       totalTicketsSold,
+      totalAttendees,
     });
   })
 );
@@ -132,7 +158,7 @@ organizerRouter.get(
     const events = await Event.find({ organizerId }).select('_id').lean();
     const eventIds = events.map((e) => e._id);
 
-    const [totalEvents, publishedEvents, draftEvents, pendingApprovalEvents, confirmedBookings] =
+    const [totalEvents, publishedEvents, draftEvents, pendingApprovalEvents, confirmedBookings, validTickets] =
       await Promise.all([
         Event.countDocuments({ organizerId }),
         Event.countDocuments({ organizerId, status: 'published' }),
@@ -141,10 +167,31 @@ organizerRouter.get(
         Booking.find({ eventId: { $in: eventIds }, status: 'confirmed' })
           .select('items')
           .lean(),
+        Ticket.find({
+          eventId: { $in: eventIds },
+          status: { $in: ['valid', 'checked_in'] },
+        })
+          .select('eventId attendeeEmail')
+          .lean(),
       ]);
 
     const totalTicketsSold = confirmedBookings.reduce(
       (sum, b) => sum + b.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
+      0
+    );
+
+    // Deduplicate attendees per event
+    const attendeesByEvent = new Map<string, Set<string>>();
+    validTickets.forEach((ticket) => {
+      const eventId = ticket.eventId.toString();
+      if (!attendeesByEvent.has(eventId)) {
+        attendeesByEvent.set(eventId, new Set());
+      }
+      attendeesByEvent.get(eventId)!.add(ticket.attendeeEmail.toLowerCase());
+    });
+
+    const totalAttendees = Array.from(attendeesByEvent.values()).reduce(
+      (sum, emails) => sum + emails.size,
       0
     );
 
@@ -154,6 +201,7 @@ organizerRouter.get(
       draftEvents,
       pendingApprovalEvents,
       totalTicketsSold,
+      totalAttendees,
     });
   })
 );
