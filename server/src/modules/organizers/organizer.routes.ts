@@ -131,16 +131,18 @@ organizerRouter.get(
 
     const organizerId = organizerMember.organizerId;
 
-    const [totalEvents, publishedEvents, draftEvents] = await Promise.all([
+    const [totalEvents, publishedEvents, draftEvents, pendingApprovalEvents] = await Promise.all([
       Event.countDocuments({ organizerId }),
       Event.countDocuments({ organizerId, status: 'published' }),
       Event.countDocuments({ organizerId, status: 'draft' }),
+      Event.countDocuments({ organizerId, approvalStatus: 'pending' }),
     ]);
 
     sendResponse(res, 200, 'Organizer stats retrieved successfully', {
       totalEvents,
       publishedEvents,
       draftEvents,
+      pendingApprovalEvents,
     });
   })
 );
