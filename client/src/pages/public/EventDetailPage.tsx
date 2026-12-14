@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   BadgeCheck,
   Calendar,
@@ -113,6 +113,34 @@ export const EventDetailPage: React.FC = () => {
       return data.data;
     },
   });
+  const recentlyViewedMutation = useMutation({
+    mutationFn: async (eventSlug: string) => {
+      const { data } = await apiClient.post<ApiResponse<{ recorded: boolean }>>(
+        `/users/me/recently-viewed/${encodeURIComponent(eventSlug)}`
+      );
+      if (!data.data?.recorded) {
+        throw new Error(data.message || 'Recently viewed event was not recorded.');
+      }
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['customer-recently-viewed', user?.id],
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (user?.role === 'customer' && slug && eventQuery.isSuccess) {
+      recentlyViewedMutation.mutate(slug);
+    }
+  }, [
+    eventQuery.data,
+    eventQuery.isSuccess,
+    recentlyViewedMutation.mutate,
+    slug,
+    user?.id,
+    user?.role,
+  ]);
 
   if (!slug) {
     return (
@@ -183,6 +211,11 @@ export const EventDetailPage: React.FC = () => {
         <div className="space-y-8 lg:col-span-2">
           {/* 2. Event Title & Description */}
           <section className="glass-card rounded-2xl p-6 sm:p-8">
+            {recentlyViewedMutation.isError && (
+              <p role="alert" className="mb-4 text-sm text-rose-400">
+                Could not update your recently viewed events: {recentlyViewedMutation.error.message}
+              </p>
+            )}
             <div className="flex flex-wrap items-start justify-between gap-4">
               <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
                 {event.title}

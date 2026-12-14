@@ -39,3 +39,24 @@ export interface FavoriteStatus {
   isFavorite: boolean;
 }
 
+export interface RecentlyViewedEvent {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  bannerUrl: string | null;
+  startDate: string;
+  venue: {
+    name: string;
+    city: string;
+    country: string;
+    isOnline: boolean;
+  } | null;
+  viewedAt: string;
+}
+
+export interface RecentlyViewedEvents {
+  events: RecentlyViewedEvent[];
+  count: number;
+}
+

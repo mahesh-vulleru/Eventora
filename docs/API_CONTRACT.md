@@ -26,6 +26,7 @@ Base URL: `/api/v1`
 - **Events**: `GET /events/:slug` (published event details: title, description, banner and gallery, date/time, venue, organizer profile, ticket categories and availability, schedule, and terms and conditions)
 - **Bookings**: `POST /bookings`, `GET /bookings/my`, `GET /bookings/my/all`, `GET /bookings/my/summary`, `GET /bookings/:id`, `POST /bookings/:id/cancel` (customer Bearer token required)
 - **Favorites**: `GET /favorites`, `GET /favorites/:slug`, `POST /favorites/:slug`, `DELETE /favorites/:slug` (customer Bearer token required)
+- **Recently Viewed**: `GET /users/me/recently-viewed`, `POST /users/me/recently-viewed/:slug` (customer Bearer token required; returns the 8 most recently viewed published events)
 
 ## Planned Module Endpoints (Phase 2+)
 - **Events**: `GET /events`, `POST /organizer/events`
@@ -34,3 +35,4 @@ Base URL: `/api/v1`
 - **Admin**: `GET /admin/users`, `GET /admin/organizers`, `GET /admin/transactions`
 
 Favorites responses include the customer's saved published events and a count; adding an existing favorite and removing a missing favorite are safe to repeat.
+Opening a published event while signed in as a customer records or updates that event's recent-view timestamp.
