@@ -16,6 +16,7 @@ import { StatCard } from '@/components/shared/StatCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { UpcomingEventsSection } from '@/components/customer/UpcomingEventsSection';
 import { RecentlyViewedEventsSection } from '@/components/customer/RecentlyViewedEventsSection';
+import { RecommendedEventsSection } from '@/components/customer/RecommendedEventsSection';
 import { apiClient } from '@/services/api';
 
 interface CustomerDashboardSummary {
@@ -155,6 +156,7 @@ export const CustomerOverviewPage: React.FC = () => {
       </div>
 
       <RecentlyViewedEventsSection />
+      <RecommendedEventsSection />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <IntegrationReadyCard
