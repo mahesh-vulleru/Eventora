@@ -8,6 +8,7 @@ import type { ApiResponse } from '@/types';
 
 interface RegisteredUserCount {
   count: number;
+  organizerCount: number;
 }
 
 export const AdminOverviewPage: React.FC = () => {
@@ -17,10 +18,13 @@ export const AdminOverviewPage: React.FC = () => {
       const { data } = await apiClient.get<ApiResponse<RegisteredUserCount>>(
         '/admin/stats/registered-users'
       );
-      if (typeof data.data?.count !== 'number') {
-        throw new Error(data.message || 'Registered user count was not returned.');
+      if (
+        typeof data.data?.count !== 'number' ||
+        typeof data.data.organizerCount !== 'number'
+      ) {
+        throw new Error(data.message || 'Registered account counts were not returned.');
       }
-      return data.data.count;
+      return data.data;
     },
   });
 
@@ -28,7 +32,12 @@ export const AdminOverviewPage: React.FC = () => {
     ? 'Loading…'
     : registeredUsersQuery.isError
       ? 'Unavailable'
-      : String(registeredUsersQuery.data);
+      : String(registeredUsersQuery.data.count);
+  const organizerCountValue = registeredUsersQuery.isPending
+    ? 'Loading…'
+    : registeredUsersQuery.isError
+      ? 'Unavailable'
+      : String(registeredUsersQuery.data.organizerCount);
 
   return (
     <div className="space-y-6">
@@ -46,7 +55,12 @@ export const AdminOverviewPage: React.FC = () => {
           hint={registeredUsersQuery.isError ? 'Unable to load customer count' : 'Customer accounts only'}
           icon={Users}
         />
-        <StatCard label="Verified Organizers" value="—" hint="Connects to /api/v1/admin/organizers" icon={Building2} />
+        <StatCard
+          label="Total Organizers"
+          value={organizerCountValue}
+          hint={registeredUsersQuery.isError ? 'Unable to load organizer count' : 'Organizer accounts only'}
+          icon={Building2}
+        />
         <StatCard label="Platform Volume" value="—" hint="Connects to /api/v1/admin/transactions" icon={CreditCard} />
         <StatCard label="Pending Reviews" value="—" hint="Connects to /api/v1/admin/reports" icon={ShieldAlert} />
       </div>
