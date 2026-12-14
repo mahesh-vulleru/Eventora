@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Building2, ShieldCheck, Ticket } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { useAuth } from '@/contexts/AuthContext';
@@ -81,28 +82,62 @@ export const LoginPage: React.FC = () => {
           </button>
         </form>
 
-        <div className="mt-6 space-y-3 border-t border-slate-800 pt-5">
-          <p className="text-center text-xs text-slate-500">Dashboard previews</p>
+        <div className="mt-8 space-y-3 border-t border-[#C9A45C]/25 pt-6">
+          <div className="text-center">
+            <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-[#C9A45C]">
+              Dashboard Previews
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Explore role-specific suites with protected routing
+            </p>
+          </div>
+
           <button
             type="button"
             onClick={() => handleDemoLogin('customer', '/app')}
-            className="w-full rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-sm font-semibold text-indigo-200 hover:bg-indigo-500/20"
+            className="flex w-full items-start gap-3 rounded-xl border border-[#C9A45C]/30 bg-[#1A1713]/80 p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C9A45C]/60 hover:bg-[#29251F]/80"
           >
-            Continue as Customer (/app)
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#C9A45C]/15 text-[#C9A45C]">
+              <Ticket className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-white">Customer Dashboard (/app)</p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Upcoming events, bookings, favorites, recently viewed events, and QR tickets.
+              </p>
+            </div>
           </button>
+
           <button
             type="button"
             onClick={() => handleDemoLogin('organizer', '/organizer')}
-            className="w-full rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-sm font-semibold text-indigo-200 hover:bg-indigo-500/20"
+            className="flex w-full items-start gap-3 rounded-xl border border-[#C9A45C]/30 bg-[#1A1713]/80 p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C9A45C]/60 hover:bg-[#29251F]/80"
           >
-            Continue as Organizer (/organizer)
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#C9A45C]/15 text-[#C9A45C]">
+              <Building2 className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-white">Organizer Dashboard (/organizer)</p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Total events, published events, pending approvals, draft events, and tickets sold.
+              </p>
+            </div>
           </button>
+
           <button
             type="button"
             onClick={() => handleDemoLogin('admin', '/admin')}
-            className="w-full rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-3 text-sm font-semibold text-slate-200 hover:border-slate-500"
+            className="flex w-full items-start gap-3 rounded-xl border border-[#C9A45C]/30 bg-[#1A1713]/80 p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C9A45C]/60 hover:bg-[#29251F]/80"
           >
-            Continue as Administrator (/admin)
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#C9A45C]/15 text-[#C9A45C]">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-white">Administrator Dashboard (/admin)</p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Total users, organizers, events, bookings, platform revenue, and analytics.
+              </p>
+            </div>
           </button>
         </div>
       </div>
