@@ -1,9 +1,19 @@
 import React, { useMemo } from 'react';
-import { CalendarCheck, Heart, Ticket, Wallet, Sunrise, Sun, Moon, Sparkles } from 'lucide-react';
+import { CalendarCheck, Ticket, TicketCheck, Sunrise, Sun, Moon, Sparkles } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import type { ApiResponse } from '@/types';
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { UpcomingEventsSection } from '@/components/customer/UpcomingEventsSection';
+import { apiClient } from '@/services/api';
+
+interface CustomerDashboardSummary {
+  totalBookings: number;
+  ticketsPurchased: number;
+  upcomingBookings: number;
+  activeTickets: number;
+}
 
 const getTimeGreeting = (): { greeting: string; icon: React.ElementType } => {
   const hour = new Date().getHours();
@@ -21,6 +31,25 @@ export const CustomerOverviewPage: React.FC = () => {
   const { user } = useAuth();
   const firstName = useMemo(() => getFirstName(user?.name), [user?.name]);
   const { greeting, icon: GreetingIcon } = useMemo(() => getTimeGreeting(), []);
+  const summaryQuery = useQuery({
+    queryKey: ['customer-dashboard-summary', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<CustomerDashboardSummary>>(
+        '/bookings/my/summary'
+      );
+      if (!data.data) {
+        throw new Error(data.message || 'Dashboard statistics were not returned.');
+      }
+      return data.data;
+    },
+  });
+  const summary = summaryQuery.data;
+  const statValue = (value?: number): string => {
+    if (summaryQuery.isPending) return '...';
+    if (summaryQuery.isError) return '—';
+    return (value ?? 0).toLocaleString();
+  };
 
   return (
     <div className="space-y-6">
@@ -49,17 +78,43 @@ export const CustomerOverviewPage: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold text-white">Customer Overview</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Your upcoming events, active QR tickets, and saved favorites.
+          Your bookings, purchased tickets, and upcoming events at a glance.
         </p>
       </div>
 
       <UpcomingEventsSection />
 
+      {summaryQuery.isError && (
+        <p role="alert" className="text-sm text-rose-400">
+          Unable to load dashboard statistics: {summaryQuery.error.message}
+        </p>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Upcoming Bookings" value="—" hint="Connects to /api/v1/bookings" icon={CalendarCheck} />
-        <StatCard label="Active QR Tickets" value="—" hint="Connects to /api/v1/tickets" icon={Ticket} />
-        <StatCard label="Saved Events" value="—" hint="Connects to /api/v1/favorites" icon={Heart} />
-        <StatCard label="Total Spent" value="—" hint="Connects to /api/v1/payments" icon={Wallet} />
+        <StatCard
+          label="Total Bookings"
+          value={statValue(summary?.totalBookings)}
+          hint="All bookings on your account"
+          icon={CalendarCheck}
+        />
+        <StatCard
+          label="Tickets Purchased"
+          value={statValue(summary?.ticketsPurchased)}
+          hint="Tickets from confirmed bookings"
+          icon={Ticket}
+        />
+        <StatCard
+          label="Upcoming Bookings"
+          value={statValue(summary?.upcomingBookings)}
+          hint="Confirmed or pending bookings for future events"
+          icon={CalendarCheck}
+        />
+        <StatCard
+          label="Active Tickets"
+          value={statValue(summary?.activeTickets)}
+          hint="Valid tickets, including checked-in tickets"
+          icon={TicketCheck}
+        />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

@@ -1,16 +1,51 @@
 import crypto from 'crypto';
-import { Router } from 'express';
+import { Request, Router } from 'express';
+import { Types } from 'mongoose';
 import { z } from 'zod';
-import { authenticate } from '../../middleware/auth';
+import { authenticate, authorizeRoles } from '../../middleware/auth';
 import { validateRequest } from '../../middleware/validate';
 import { ApiError } from '../../utils/ApiError';
 import { sendResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
+import { Event } from '../events/event.model';
 import { Ticket } from '../tickets/ticket.model';
 import { TicketType } from '../tickets/ticketType.model';
 import { Booking } from './booking.model';
 
-export const bookingRouter = Router();
+interface EventVenue {
+  name: string;
+  address: string;
+  city: string;
+  country: string;
+  isOnline: boolean;
+  streamUrl?: string;
+}
+
+interface PopulatedEvent {
+  _id: Types.ObjectId;
+  title: string;
+  slug: string;
+  summary: string;
+  bannerUrl?: string;
+  startDate: Date;
+  endDate: Date;
+  venue: EventVenue | null;
+  schedule: Array<{ title: string; startTime: Date; endTime?: Date; description?: string }>;
+  status: string;
+}
+
+interface PopulatedBooking {
+  _id: Types.ObjectId;
+  bookingReference: string;
+  status: 'pending' | 'confirmed' | 'cancelled' | 'refunded';
+  eventId: PopulatedEvent | null;
+}
+
+interface BookingSummary {
+  totalBookings: number;
+  ticketsPurchased: number;
+  upcomingBookings: number;
+}
 
 const createBookingSchema = z.object({
   body: z.object({
@@ -22,14 +57,54 @@ const createBookingSchema = z.object({
   }),
 });
 
+const getCustomerId = (req: Request): Types.ObjectId => {
+  const userId = req.user?.userId;
+  if (!userId) {
+    throw new ApiError(401, 'Authentication required.');
+  }
+  return new Types.ObjectId(userId);
+};
+
+const serializeEvent = (event: PopulatedEvent) => ({
+  id: event._id.toString(),
+  title: event.title,
+  slug: event.slug,
+  summary: event.summary,
+  bannerUrl: event.bannerUrl ?? null,
+  startDate: event.startDate,
+  endDate: event.endDate,
+  venue: event.venue
+    ? {
+        name: event.venue.name,
+        address: event.venue.address ?? '',
+        city: event.venue.city ?? '',
+        country: event.venue.country ?? '',
+        isOnline: event.venue.isOnline,
+        streamUrl: event.venue.streamUrl ?? null,
+      }
+    : null,
+  schedule: (event.schedule ?? [])
+    .slice()
+    .sort((left, right) => left.startTime.getTime() - right.startTime.getTime())
+    .map((item) => ({
+      title: item.title,
+      startTime: item.startTime,
+      endTime: item.endTime,
+      description: item.description,
+    })),
+});
+
+export const bookingRouter = Router();
+
+bookingRouter.use(authenticate, authorizeRoles('customer'));
+
 bookingRouter.post(
   '/',
-  authenticate,
   validateRequest(createBookingSchema),
   asyncHandler(async (req, res) => {
+    const userId = getCustomerId(req);
     const { eventId, ticketTypeId, quantity, attendeeName, attendeeEmail } = req.body;
 
-    // Atomic inventory reservation: only increment quantitySold if enough tickets remain
     const ticketType = await TicketType.findOneAndUpdate(
       {
         _id: ticketTypeId,
@@ -43,15 +118,14 @@ bookingRouter.post(
     );
 
     if (!ticketType) {
-      throw new ApiError(409, 'Insufficient ticket inventory or invalid ticket category');
+      throw new ApiError(409, 'Insufficient ticket inventory or invalid ticket category.');
     }
 
     const subtotal = ticketType.price * quantity;
     const bookingReference = `EVT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-
     const booking = await Booking.create({
       bookingReference,
-      userId: req.user?.userId,
+      userId,
       eventId,
       items: [{ ticketTypeId: ticketType._id, quantity, unitPrice: ticketType.price }],
       subtotal,
@@ -62,15 +136,19 @@ bookingRouter.post(
     });
 
     const tickets = await Promise.all(
-      Array.from({ length: quantity }).map(() => {
+      Array.from({ length: quantity }, () => {
         const ticketCode = `TCK-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
         return Ticket.create({
           bookingId: booking._id,
           eventId,
           ticketTypeId: ticketType._id,
-          userId: req.user?.userId,
+          userId,
           ticketCode,
-          qrPayload: JSON.stringify({ ticketCode, bookingId: booking._id.toString(), eventId }),
+          qrPayload: JSON.stringify({
+            ticketCode,
+            bookingId: booking._id.toString(),
+            eventId,
+          }),
           attendeeName,
           attendeeEmail,
           status: 'valid',
@@ -83,47 +161,182 @@ bookingRouter.post(
 );
 
 bookingRouter.get(
-  '/my',
-  authenticate,
+  '/my/summary',
   asyncHandler(async (req, res) => {
-    const bookings = await Booking.find({ userId: req.user?.userId })
-      .populate('eventId', 'title slug startDate venue')
+    const userId = getCustomerId(req);
+    const now = new Date();
+
+    const [bookingSummaries, activeTickets] = await Promise.all([
+      Booking.aggregate<BookingSummary>([
+        { $match: { userId } },
+        {
+          $lookup: {
+            from: Event.collection.name,
+            localField: 'eventId',
+            foreignField: '_id',
+            as: 'event',
+          },
+        },
+        { $unwind: { path: '$event', preserveNullAndEmptyArrays: true } },
+        {
+          $group: {
+            _id: null,
+            totalBookings: { $sum: 1 },
+            ticketsPurchased: {
+              $sum: {
+                $cond: [
+                  { $eq: ['$status', 'confirmed'] },
+                  {
+                    $reduce: {
+                      input: { $ifNull: ['$items', []] },
+                      initialValue: 0,
+                      in: { $add: ['$$value', '$$this.quantity'] },
+                    },
+                  },
+                  0,
+                ],
+              },
+            },
+            upcomingBookings: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $in: ['$status', ['confirmed', 'pending']] },
+                      { $eq: ['$event.status', 'published'] },
+                      { $gte: ['$event.endDate', now] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+          },
+        },
+        { $project: { _id: 0, totalBookings: 1, ticketsPurchased: 1, upcomingBookings: 1 } },
+      ]),
+      Ticket.countDocuments({
+        userId,
+        status: { $in: ['valid', 'checked_in'] },
+      }),
+    ]);
+
+    const summary = bookingSummaries[0] ?? {
+      totalBookings: 0,
+      ticketsPurchased: 0,
+      upcomingBookings: 0,
+    };
+
+    sendResponse(res, 200, 'Customer dashboard summary retrieved successfully', {
+      ...summary,
+      activeTickets,
+    });
+  })
+);
+
+bookingRouter.get(
+  '/my',
+  asyncHandler(async (req, res) => {
+    const userId = getCustomerId(req);
+    const now = new Date();
+    const bookings = await Booking.find({
+      userId,
+      status: { $in: ['confirmed', 'pending'] },
+    })
+      .populate({
+        path: 'eventId',
+        select: 'title slug summary bannerUrl startDate endDate venue schedule status',
+        match: { status: 'published' },
+      })
       .sort({ createdAt: -1 })
-      .lean();
-    sendResponse(res, 200, 'Bookings retrieved successfully', bookings);
+      .lean<PopulatedBooking[]>();
+
+    const upcomingBookings = bookings
+      .filter((booking) => booking.eventId && booking.eventId.endDate >= now)
+      .sort((left, right) => left.eventId!.startDate.getTime() - right.eventId!.startDate.getTime())
+      .map((booking) => ({
+        bookingId: booking._id.toString(),
+        bookingReference: booking.bookingReference,
+        bookingStatus: booking.status,
+        event: serializeEvent(booking.eventId!),
+      }));
+
+    sendResponse(res, 200, 'Upcoming bookings retrieved successfully', {
+      bookings: upcomingBookings,
+      count: upcomingBookings.length,
+    });
+  })
+);
+
+bookingRouter.get(
+  '/my/all',
+  asyncHandler(async (req, res) => {
+    const userId = getCustomerId(req);
+    const now = new Date();
+    const bookings = await Booking.find({ userId })
+      .populate({
+        path: 'eventId',
+        select: 'title slug summary bannerUrl startDate endDate venue schedule status',
+      })
+      .sort({ createdAt: -1 })
+      .lean<PopulatedBooking[]>();
+
+    const allBookings = bookings.flatMap((booking) => {
+      const event = booking.eventId;
+      if (!event) return [];
+
+      return [
+        {
+          bookingId: booking._id.toString(),
+          bookingReference: booking.bookingReference,
+          bookingStatus: booking.status,
+          event: serializeEvent(event),
+          isUpcoming: event.status === 'published' && event.endDate >= now,
+          isPast: event.endDate < now,
+          isCancelled:
+            booking.status === 'cancelled' ||
+            booking.status === 'refunded' ||
+            event.status === 'cancelled',
+        },
+      ];
+    });
+
+    sendResponse(res, 200, 'All bookings retrieved successfully', {
+      bookings: allBookings,
+      count: allBookings.length,
+    });
   })
 );
 
 bookingRouter.get(
   '/:id',
-  authenticate,
   asyncHandler(async (req, res) => {
     const booking = await Booking.findOne({
       _id: req.params.id,
-      userId: req.user?.userId,
+      userId: getCustomerId(req),
     })
       .populate('eventId', 'title slug startDate endDate venue')
       .lean();
 
     if (!booking) {
-      throw new ApiError(404, 'Booking not found');
+      throw new ApiError(404, 'Booking not found.');
     }
-    sendResponse(res, 200, 'Booking details retrieved', booking);
+    sendResponse(res, 200, 'Booking details retrieved successfully', booking);
   })
 );
 
 bookingRouter.post(
   '/:id/cancel',
-  authenticate,
   asyncHandler(async (req, res) => {
     const booking = await Booking.findOne({
       _id: req.params.id,
-      userId: req.user?.userId,
+      userId: getCustomerId(req),
       status: { $in: ['pending', 'confirmed'] },
     });
 
     if (!booking) {
-      throw new ApiError(404, 'Cancellable booking not found');
+      throw new ApiError(404, 'Cancellable booking not found.');
     }
 
     booking.status = 'cancelled';
@@ -143,182 +356,5 @@ bookingRouter.post(
     );
 
     sendResponse(res, 200, 'Booking cancelled successfully', booking);
-  })
-);
-import { Router } from 'express';
-import { ApiError } from '../../utils/ApiError';
-import { asyncHandler } from '../../utils/asyncHandler';
-import { sendResponse } from '../../utils/ApiResponse';
-import { authenticate, authorizeRoles } from '../../middleware/auth';
-import { Booking } from './booking.model';
-import { Event, IEvent } from '../events/event.model';
-import { Types } from 'mongoose';
-
-interface PopulatedEvent {
-  _id: Types.ObjectId;
-  title: string;
-  slug: string;
-  summary: string;
-  bannerUrl?: string;
-  startDate: Date;
-  endDate: Date;
-  venue: {
-    name: string;
-    address: string;
-    city: string;
-    country: string;
-    isOnline: boolean;
-    streamUrl?: string;
-  };
-  schedule: Array<{ title: string; startTime: Date; endTime?: Date; description?: string }>;
-  status: string;
-}
-
-interface PopulatedBooking {
-  _id: Types.ObjectId;
-  bookingReference: string;
-  status: string;
-  eventId: PopulatedEvent | null;
-}
-
-export const bookingRouter = Router();
-
-bookingRouter.use(authenticate, authorizeRoles('customer'));
-
-bookingRouter.get(
-  '/my',
-  asyncHandler(async (req, res) => {
-    const userId = new Types.ObjectId(req.user!.userId);
-
-    const bookings = await Booking.find({
-      userId,
-      status: { $in: ['confirmed', 'pending'] },
-    })
-      .populate({
-        path: 'eventId',
-        select: 'title slug summary bannerUrl startDate endDate venue schedule status',
-        match: { status: 'published' },
-      })
-      .sort({ createdAt: -1 })
-      .lean<PopulatedBooking[]>();
-
-    const now = new Date();
-    const upcomingBookings = bookings
-      .filter((booking) => {
-        const event = booking.eventId;
-        return event && event.status === 'published' && event.endDate >= now;
-      })
-      .sort((a, b) => a.eventId!.startDate.getTime() - b.eventId!.startDate.getTime());
-
-    const data = upcomingBookings.map((booking) => {
-      const event = booking.eventId;
-      if (!event) return null;
-
-      return {
-        bookingId: booking._id.toString(),
-        bookingReference: booking.bookingReference,
-        bookingStatus: booking.status,
-        event: {
-          id: event._id.toString(),
-          title: event.title,
-          slug: event.slug,
-          summary: event.summary,
-          bannerUrl: event.bannerUrl ?? null,
-          startDate: event.startDate,
-          endDate: event.endDate,
-          venue: event.venue
-            ? {
-                name: event.venue.name,
-                address: event.venue.address ?? '',
-                city: event.venue.city ?? '',
-                country: event.venue.country ?? '',
-                isOnline: event.venue.isOnline,
-                streamUrl: event.venue.streamUrl ?? null,
-              }
-            : null,
-          schedule: (event.schedule ?? [])
-            .slice()
-            .sort((left, right) => left.startTime.getTime() - right.startTime.getTime())
-            .map((item) => ({
-              title: item.title,
-              startTime: item.startTime,
-              endTime: item.endTime,
-              description: item.description,
-            })),
-        },
-      };
-    }).filter(Boolean);
-
-    sendResponse(res, 200, 'Upcoming bookings retrieved successfully', {
-      bookings: data,
-      count: data.length,
-    });
-  })
-);
-
-bookingRouter.get(
-  '/my/all',
-  asyncHandler(async (req, res) => {
-    const userId = new Types.ObjectId(req.user!.userId);
-
-    const bookings = await Booking.find({ userId })
-      .populate({
-        path: 'eventId',
-        select: 'title slug summary bannerUrl startDate endDate venue schedule status',
-      })
-      .sort({ createdAt: -1 })
-      .lean<PopulatedBooking[]>();
-
-    const now = new Date();
-    const data = bookings.map((booking) => {
-      const event = booking.eventId;
-      if (!event) return null;
-
-      const isUpcoming = event.status === 'published' && event.endDate >= now;
-      const isPast = event.endDate < now;
-      const isCancelled = booking.status === 'cancelled' || booking.status === 'refunded' || event.status === 'cancelled';
-
-      return {
-        bookingId: booking._id.toString(),
-        bookingReference: booking.bookingReference,
-        bookingStatus: booking.status,
-        event: {
-          id: event._id.toString(),
-          title: event.title,
-          slug: event.slug,
-          summary: event.summary,
-          bannerUrl: event.bannerUrl ?? null,
-          startDate: event.startDate,
-          endDate: event.endDate,
-          venue: event.venue
-            ? {
-                name: event.venue.name,
-                address: event.venue.address ?? '',
-                city: event.venue.city ?? '',
-                country: event.venue.country ?? '',
-                isOnline: event.venue.isOnline,
-                streamUrl: event.venue.streamUrl ?? null,
-              }
-            : null,
-          schedule: (event.schedule ?? [])
-            .slice()
-            .sort((left, right) => left.startTime.getTime() - right.startTime.getTime())
-            .map((item) => ({
-              title: item.title,
-              startTime: item.startTime,
-              endTime: item.endTime,
-              description: item.description,
-            })),
-        },
-        isUpcoming,
-        isPast,
-        isCancelled,
-      };
-    }).filter(Boolean);
-
-    sendResponse(res, 200, 'All bookings retrieved successfully', {
-      bookings: data,
-      count: data.length,
-    });
   })
 );
