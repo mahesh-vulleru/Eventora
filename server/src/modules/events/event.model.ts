@@ -14,6 +14,7 @@ export interface IEvent extends Document {
   slug: string;
   summary: string;
   description: string;
+  termsAndConditions?: string;
   bannerUrl?: string;
   galleryUrls?: string[];
   venue: {
@@ -49,6 +50,7 @@ const eventSchema = new Schema<IEvent>(
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     summary: { type: String, required: true },
     description: { type: String, required: true },
+    termsAndConditions: { type: String, trim: true },
     bannerUrl: { type: String },
     galleryUrls: [{ type: String }],
     venue: {
