@@ -11,8 +11,14 @@ adminRouter.get(
   authenticate,
   authorizeRoles('admin'),
   asyncHandler(async (_req, res) => {
-    const count = await User.countDocuments({ role: 'customer' });
+    const [count, organizerCount] = await Promise.all([
+      User.countDocuments({ role: 'customer' }),
+      User.countDocuments({ role: 'organizer' }),
+    ]);
 
-    sendResponse(res, 200, 'Registered customer count retrieved successfully', { count });
+    sendResponse(res, 200, 'Registered account counts retrieved successfully', {
+      count,
+      organizerCount,
+    });
   })
 );
