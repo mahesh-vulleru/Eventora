@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ApiError } from '../../utils/ApiError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { sendResponse } from '../../utils/ApiResponse';
+import { InventoryHold } from '../tickets/inventoryHold.model';
 import { TicketType } from '../tickets/ticketType.model';
 import { Event } from './event.model';
 
@@ -32,9 +33,38 @@ eventRouter.get(
       eventId: event._id,
       isActive: true,
     })
-      .select('name description price currency')
+      .select(
+        'name description price currency quantityTotal quantitySold salesStartAt salesEndAt'
+      )
       .sort({ price: 1, name: 1 })
       .lean();
+
+    const nowDate = new Date();
+    const now = nowDate.getTime();
+
+    const ticketTypeIds = ticketCategories.map((tc) => tc._id);
+    const activeHolds =
+      ticketTypeIds.length > 0
+        ? await InventoryHold.aggregate<{ _id: { toString(): string }; held: number }>([
+            {
+              $match: {
+                ticketTypeId: { $in: ticketTypeIds },
+                status: 'active',
+                expiresAt: { $gt: nowDate },
+              },
+            },
+            {
+              $group: {
+                _id: '$ticketTypeId',
+                held: { $sum: '$quantity' },
+              },
+            },
+          ])
+        : [];
+
+    const heldByTicketType = new Map<string, number>(
+      activeHolds.map((h) => [h._id.toString(), h.held])
+    );
 
     const organizerDoc = event.organizerId as unknown as PopulatedOrganizer | null;
 
@@ -60,16 +90,36 @@ eventRouter.get(
             description: organizerDoc.description ?? '',
             logoUrl: organizerDoc.logoUrl ?? null,
             website: organizerDoc.website ?? null,
+            isVerified: organizerDoc.verificationStatus === 'verified',
             verificationStatus: organizerDoc.verificationStatus,
           }
         : null,
-      ticketCategories: ticketCategories.map((ticketCategory) => ({
-        id: ticketCategory._id.toString(),
-        name: ticketCategory.name,
-        description: ticketCategory.description,
-        price: ticketCategory.price,
-        currency: ticketCategory.currency,
-      })),
+      ticketCategories: ticketCategories.map((ticketCategory) => {
+        const heldQuantity = heldByTicketType.get(ticketCategory._id.toString()) ?? 0;
+        const availableQuantity = Math.max(
+          0,
+          ticketCategory.quantityTotal - (ticketCategory.quantitySold ?? 0) - heldQuantity
+        );
+        const availability =
+          availableQuantity === 0
+            ? 'sold_out'
+            : ticketCategory.salesStartAt && ticketCategory.salesStartAt.getTime() > now
+              ? 'upcoming'
+              : ticketCategory.salesEndAt && ticketCategory.salesEndAt.getTime() <= now
+                ? 'ended'
+                : 'available';
+
+        return {
+          id: ticketCategory._id.toString(),
+          name: ticketCategory.name,
+          description: ticketCategory.description,
+          price: ticketCategory.price,
+          currency: ticketCategory.currency,
+          availableQuantity,
+          availability,
+          salesStartAt: ticketCategory.salesStartAt,
+        };
+      }),
     });
   })
 );
