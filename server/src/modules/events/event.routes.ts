@@ -7,11 +7,21 @@ import { Event } from './event.model';
 
 export const eventRouter = Router();
 
+interface PopulatedOrganizer {
+  _id: { toString(): string };
+  organizationName: string;
+  description?: string;
+  logoUrl?: string;
+  website?: string;
+  verificationStatus: 'pending' | 'verified' | 'rejected';
+}
+
 eventRouter.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const event = await Event.findOne({ slug: req.params.slug, status: 'published' })
-      .select('title description')
+      .select('title description bannerUrl galleryUrls organizerId startDate endDate venue')
+      .populate('organizerId', 'organizationName description logoUrl website verificationStatus')
       .lean();
 
     if (!event) {
@@ -26,9 +36,33 @@ eventRouter.get(
       .sort({ price: 1, name: 1 })
       .lean();
 
+    const organizerDoc = event.organizerId as unknown as PopulatedOrganizer | null;
+
     sendResponse(res, 200, 'Event details retrieved successfully', {
       title: event.title,
       description: event.description,
+      bannerUrl: event.bannerUrl ?? null,
+      galleryUrls: event.galleryUrls ?? [],
+      startDate: event.startDate,
+      endDate: event.endDate,
+      venue: event.venue
+        ? {
+            name: event.venue.name,
+            address: event.venue.address ?? '',
+            city: event.venue.city ?? '',
+            country: event.venue.country ?? '',
+            isOnline: Boolean(event.venue.isOnline),
+          }
+        : null,
+      organizer: organizerDoc
+        ? {
+            organizationName: organizerDoc.organizationName,
+            description: organizerDoc.description ?? '',
+            logoUrl: organizerDoc.logoUrl ?? null,
+            website: organizerDoc.website ?? null,
+            verificationStatus: organizerDoc.verificationStatus,
+          }
+        : null,
       ticketCategories: ticketCategories.map((ticketCategory) => ({
         id: ticketCategory._id.toString(),
         name: ticketCategory.name,

@@ -8,6 +8,7 @@ export interface IEvent extends Document {
   summary: string;
   description: string;
   bannerUrl?: string;
+  galleryUrls?: string[];
   venue: {
     name: string;
     address: string;
@@ -34,6 +35,7 @@ const eventSchema = new Schema<IEvent>(
     summary: { type: String, required: true },
     description: { type: String, required: true },
     bannerUrl: { type: String },
+    galleryUrls: [{ type: String }],
     venue: {
       name: { type: String, required: true },
       address: { type: String, default: '' },

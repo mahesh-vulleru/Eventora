@@ -21,7 +21,7 @@ Base URL: `/api/v1`
 ```
 
 ## Implemented Module Endpoints
-- **Events**: `GET /events/:slug` (published event title, description, and active ticket categories)
+- **Events**: `GET /events/:slug` (published event title, description, bannerUrl, galleryUrls, startDate, endDate, venue, public organizer info, and active ticket categories)
 
 ## Planned Module Endpoints (Phase 2+)
 - **Auth**: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
