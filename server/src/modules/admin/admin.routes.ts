@@ -5,10 +5,6 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { Booking } from '../bookings/booking.model';
 import { Event } from '../events/event.model';
 import { Organizer } from '../organizers/organizer.model';
-import { asyncHandler } from '../../utils/asyncHandler';
-import { sendResponse } from '../../utils/ApiResponse';
-import { Booking } from '../bookings/booking.model';
-import { Event } from '../events/event.model';
 import { User } from '../users/user.model';
 
 export const adminRouter = Router();
@@ -87,30 +83,22 @@ adminRouter.get(
   authenticate,
   authorizeRoles('admin'),
   asyncHandler(async (_req, res) => {
-<<<<<<< HEAD
-    const [count, organizerCount, eventCount, bookingCount] = await Promise.all([
+    const [count, organizerCount, eventCount, bookingCount, publishedEventCount, activeCustomerCount] = await Promise.all([
       User.countDocuments({ role: 'customer' }),
       User.countDocuments({ role: 'organizer' }),
       Event.countDocuments({}),
       Booking.countDocuments({}),
-=======
-    const [count, organizerCount, eventCount, publishedEventCount] = await Promise.all([
-      User.countDocuments({ role: 'customer' }),
-      User.countDocuments({ role: 'organizer' }),
-      Event.countDocuments({}),
       Event.countDocuments({ status: 'published' }),
->>>>>>> origin/main
+      User.countDocuments({ role: 'customer', isActive: true }),
     ]);
 
     sendResponse(res, 200, 'Registered account counts retrieved successfully', {
       count,
       organizerCount,
       eventCount,
-<<<<<<< HEAD
       bookingCount,
-=======
       publishedEventCount,
->>>>>>> origin/main
+      activeCustomerCount,
     });
   })
 );
