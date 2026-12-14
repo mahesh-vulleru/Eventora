@@ -27,7 +27,7 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleDemoLogin = (role: 'organizer' | 'admin', path: string) => {
+  const handleDemoLogin = (role: 'customer' | 'organizer' | 'admin', path: string) => {
     loginAsDemoRole(role);
     navigate(path);
   };
@@ -83,6 +83,13 @@ export const LoginPage: React.FC = () => {
 
         <div className="mt-6 space-y-3 border-t border-slate-800 pt-5">
           <p className="text-center text-xs text-slate-500">Dashboard previews</p>
+          <button
+            type="button"
+            onClick={() => handleDemoLogin('customer', '/app')}
+            className="w-full rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-sm font-semibold text-indigo-200 hover:bg-indigo-500/20"
+          >
+            Continue as Customer (/app)
+          </button>
           <button
             type="button"
             onClick={() => handleDemoLogin('organizer', '/organizer')}
