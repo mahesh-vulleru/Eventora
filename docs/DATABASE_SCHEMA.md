@@ -6,7 +6,7 @@
 2. `Organizer` (`organizers`) — Organization profile (`organizationName`, `description`, `logoUrl`, `website`, `verificationStatus`). Unique index on `slug`.
 3. `OrganizerMember` (`organizermembers`) — Team membership (`owner`, `manager`, `checkin_staff`). Compound unique index `{ organizerId: 1, userId: 1 }`.
 4. `Category` (`categories`) — Event categories. Unique indexes on `name`, `slug`.
-5. `Event` (`events`) — Event metadata (`title`, `description`, `bannerUrl`, `galleryUrls`), `organizerId` reference, `startDate`, `endDate`, `schedule`, `venue` (`name`, `address`, `city`, `country`, `isOnline`), `status`. Text index on `title`, `summary`, `tags`.
+5. `Event` (`events`) — Event metadata (`title`, `description`, `termsAndConditions`, `bannerUrl`, `galleryUrls`), `organizerId` reference, `startDate`, `endDate`, `schedule`, `venue` (`name`, `address`, `city`, `country`, `isOnline`), `status`. Text index on `title`, `summary`, `tags`.
 6. `TicketType` (`tickettypes`) — Tiered pricing & inventory per event.
 7. `InventoryHold` (`inventoryholds`) — Temporary seat/ticket holds with TTL index on `expiresAt`.
 8. `Booking` (`bookings`) — Customer orders with line items and totals. Unique index on `bookingReference`.

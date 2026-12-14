@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   Calendar,
   ExternalLink,
+  FileText,
   Globe,
   Image as ImageIcon,
   MapPin,
@@ -18,6 +19,7 @@ import type { ApiResponse } from '@/types';
 interface EventDetails {
   title: string;
   description: string;
+  termsAndConditions?: string | null;
   bannerUrl?: string | null;
   galleryUrls?: string[];
   startDate?: string;
@@ -291,6 +293,22 @@ export const EventDetailPage: React.FC = () => {
               </div>
             </section>
           )}
+
+          <section className="glass-card space-y-4 rounded-2xl p-6">
+            <div className="flex items-center gap-2 text-sm font-semibold text-indigo-300">
+              <FileText className="h-4 w-4" />
+              <h2>Terms &amp; Conditions</h2>
+            </div>
+            {event.termsAndConditions ? (
+              <p className="whitespace-pre-line text-sm leading-relaxed text-slate-300">
+                {event.termsAndConditions}
+              </p>
+            ) : (
+              <p className="text-sm text-slate-400">
+                No event-specific terms and conditions have been provided.
+              </p>
+            )}
+          </section>
         </div>
 
         {/* Sidebar: 6. Organizer Information & 8. Ticket Categories */}
