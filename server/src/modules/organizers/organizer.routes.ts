@@ -8,6 +8,8 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { Booking } from '../bookings/booking.model';
 import { Event } from '../events/event.model';
 import { Organizer } from './organizer.model';
+import { OrganizerMember } from './organizerMember.model';
+import { Types } from 'mongoose';
 
 export const organizerRouter = Router();
 
@@ -32,6 +34,7 @@ organizerRouter.get(
         totalEvents: 0,
         totalBookings: 0,
         totalRevenue: 0,
+        totalTicketsSold: 0,
       });
     }
 
@@ -41,16 +44,21 @@ organizerRouter.get(
       eventId: { $in: eventIds },
       status: 'confirmed',
     })
-      .select('totalAmount')
+      .select('totalAmount items')
       .lean();
 
     const totalRevenue = bookings.reduce((sum, b) => sum + b.totalAmount, 0);
+    const totalTicketsSold = bookings.reduce(
+      (sum, b) => sum + b.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
+      0
+    );
 
     sendResponse(res, 200, 'Organizer dashboard retrieved', {
       organizer,
       totalEvents: events.length,
       totalBookings: bookings.length,
       totalRevenue,
+      totalTicketsSold,
     });
   })
 );
@@ -102,16 +110,6 @@ organizerRouter.get(
     sendResponse(res, 200, 'Organizer retrieved', organizer);
   })
 );
-import { ApiError } from '../../utils/ApiError';
-import { asyncHandler } from '../../utils/asyncHandler';
-import { sendResponse } from '../../utils/ApiResponse';
-import { authenticate, authorizeRoles } from '../../middleware/auth';
-import { Organizer } from './organizer.model';
-import { OrganizerMember } from './organizerMember.model';
-import { Event } from '../events/event.model';
-import { Types } from 'mongoose';
-
-export const organizerRouter = Router();
 
 organizerRouter.use(authenticate, authorizeRoles('organizer'));
 
@@ -131,18 +129,31 @@ organizerRouter.get(
 
     const organizerId = organizerMember.organizerId;
 
-    const [totalEvents, publishedEvents, draftEvents, pendingApprovalEvents] = await Promise.all([
-      Event.countDocuments({ organizerId }),
-      Event.countDocuments({ organizerId, status: 'published' }),
-      Event.countDocuments({ organizerId, status: 'draft' }),
-      Event.countDocuments({ organizerId, approvalStatus: 'pending' }),
-    ]);
+    const events = await Event.find({ organizerId }).select('_id').lean();
+    const eventIds = events.map((e) => e._id);
+
+    const [totalEvents, publishedEvents, draftEvents, pendingApprovalEvents, confirmedBookings] =
+      await Promise.all([
+        Event.countDocuments({ organizerId }),
+        Event.countDocuments({ organizerId, status: 'published' }),
+        Event.countDocuments({ organizerId, status: 'draft' }),
+        Event.countDocuments({ organizerId, approvalStatus: 'pending' }),
+        Booking.find({ eventId: { $in: eventIds }, status: 'confirmed' })
+          .select('items')
+          .lean(),
+      ]);
+
+    const totalTicketsSold = confirmedBookings.reduce(
+      (sum, b) => sum + b.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
+      0
+    );
 
     sendResponse(res, 200, 'Organizer stats retrieved successfully', {
       totalEvents,
       publishedEvents,
       draftEvents,
       pendingApprovalEvents,
+      totalTicketsSold,
     });
   })
 );
