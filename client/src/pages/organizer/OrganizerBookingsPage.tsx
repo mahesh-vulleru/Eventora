@@ -6,9 +6,11 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  ExternalLink,
   RefreshCw,
   Search,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
@@ -279,6 +281,13 @@ export const OrganizerBookingsPage: React.FC = () => {
                           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                           {formatDate(booking.createdAt)}
                         </p>
+                        <Link
+                          to={`/organizer/bookings/${encodeURIComponent(booking._id)}`}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-300 hover:text-indigo-200 sm:justify-end"
+                        >
+                          View Details
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </Link>
                       </div>
                     </div>
                   </article>
