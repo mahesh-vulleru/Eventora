@@ -9,6 +9,7 @@ import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
 import { AdminCustomersPage } from '@/pages/admin/AdminCustomersPage';
 import { CustomerOverviewPage } from '@/pages/customer/CustomerOverviewPage';
 import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
+import { MyTicketsPage } from '@/pages/customer/MyTicketsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
@@ -36,17 +37,7 @@ export const AppRouter: React.FC = () => {
           <Route path="/app" element={<CustomerLayout />}>
             <Route index element={<CustomerOverviewPage />} />
             <Route path="bookings" element={<MyBookingsPage />} />
-            <Route
-              path="tickets"
-              element={
-                <SectionPlaceholder
-                  title="My Tickets"
-                  subtitle="Access QR passes and event entry details."
-                  endpoint="GET /api/v1/tickets/my"
-                  owner="Member 1 (Customer)"
-                />
-              }
-            />
+            <Route path="tickets" element={<MyTicketsPage />} />
             <Route path="favorites" element={<CustomerFavoritesPage />} />
             <Route
               path="profile"
