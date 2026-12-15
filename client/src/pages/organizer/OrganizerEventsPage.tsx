@@ -1,0 +1,642 @@
+import React, { useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertCircle,
+  CalendarDays,
+  CheckCircle2,
+  Loader2,
+  MapPin,
+  Plus,
+  RefreshCw,
+  Wifi,
+  X,
+} from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { EmptyState } from '@/components/common/EmptyState';
+import { useAuth } from '@/contexts/AuthContext';
+import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
+
+interface CategoryItem {
+  _id: string;
+  name: string;
+  slug: string;
+}
+
+interface OrganizerEventItem {
+  _id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  description: string;
+  startDate: string;
+  endDate: string;
+  status: 'draft' | 'published' | 'cancelled' | 'completed';
+  approvalStatus: 'pending' | 'approved' | 'rejected';
+  venue?: {
+    name: string;
+    address: string;
+    city: string;
+    country: string;
+    isOnline: boolean;
+    streamUrl?: string;
+  };
+}
+
+const createEventFormSchema = z
+  .object({
+    title: z.string().trim().min(3, 'Title must be at least 3 characters').max(160),
+    slug: z
+      .string()
+      .trim()
+      .min(3, 'Slug must be at least 3 characters')
+      .max(160)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers, and hyphens only'),
+    summary: z.string().trim().min(10, 'Summary must be at least 10 characters').max(500),
+    description: z.string().trim().min(10, 'Description must be at least 10 characters'),
+    categoryId: z.string().min(1, 'Please select a category'),
+    startDate: z.string().min(1, 'Start date and time are required'),
+    endDate: z.string().min(1, 'End date and time are required'),
+    isOnline: z.boolean(),
+    venueName: z.string().trim().min(1, 'Venue or platform name is required'),
+    venueAddress: z.string().trim().optional(),
+    venueCity: z.string().trim().optional(),
+    venueCountry: z.string().trim().optional(),
+    streamUrl: z.string().trim().optional(),
+  })
+  .refine(
+    (data) => {
+      const start = new Date(data.startDate).getTime();
+      const end = new Date(data.endDate).getTime();
+      return Number.isFinite(start) && Number.isFinite(end) && end > start;
+    },
+    {
+      message: 'End date and time must be after start date and time',
+      path: ['endDate'],
+    }
+  )
+  .refine(
+    (data) => {
+      if (!data.isOnline || !data.streamUrl) return true;
+      try {
+        new URL(data.streamUrl);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    {
+      message: 'Enter a valid streaming URL (e.g. https://...)',
+      path: ['streamUrl'],
+    }
+  );
+
+type CreateEventFormValues = z.infer<typeof createEventFormSchema>;
+
+const toSlug = (value: string): string =>
+  value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+
+const formatEventDate = (iso: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'TBA';
+  return new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+};
+
+const statusBadgeStyles: Record<OrganizerEventItem['status'], string> = {
+  draft: 'bg-slate-500/15 text-slate-300',
+  published: 'bg-emerald-500/15 text-emerald-300',
+  cancelled: 'bg-rose-500/15 text-rose-300',
+  completed: 'bg-indigo-500/15 text-indigo-300',
+};
+
+export const OrganizerEventsPage: React.FC = () => {
+  const { user, isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [slugEditedManually, setSlugEditedManually] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const canFetch = isAuthenticated && Boolean(localStorage.getItem('eventora_token')) && user?.role === 'organizer';
+
+  const eventsQuery = useQuery({
+    queryKey: ['organizer-events', user?.id],
+    enabled: canFetch,
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<OrganizerEventItem[]>>('/organizer/events');
+      if (!data.data) {
+        throw new Error(data.message || 'Failed to load organizer events.');
+      }
+      return data.data;
+    },
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: ['event-categories'],
+    enabled: showCreateForm,
+    queryFn: async () => {
+      const { data } = await apiClient.get<ApiResponse<CategoryItem[]>>('/categories');
+      if (!data.data) {
+        throw new Error(data.message || 'Failed to load event categories.');
+      }
+      return data.data;
+    },
+  });
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors },
+  } = useForm<CreateEventFormValues>({
+    resolver: zodResolver(createEventFormSchema),
+    defaultValues: {
+      title: '',
+      slug: '',
+      summary: '',
+      description: '',
+      categoryId: '',
+      startDate: '',
+      endDate: '',
+      isOnline: false,
+      venueName: '',
+      venueAddress: '',
+      venueCity: '',
+      venueCountry: '',
+      streamUrl: '',
+    },
+  });
+
+  const isOnline = watch('isOnline');
+
+  const createMutation = useMutation({
+    mutationFn: async (values: CreateEventFormValues) => {
+      const payload = {
+        title: values.title,
+        slug: values.slug,
+        summary: values.summary,
+        description: values.description,
+        categoryId: values.categoryId,
+        startDate: new Date(values.startDate).toISOString(),
+        endDate: new Date(values.endDate).toISOString(),
+        venue: {
+          name: values.venueName,
+          address: values.venueAddress || '',
+          city: values.venueCity || '',
+          country: values.venueCountry || '',
+          isOnline: values.isOnline,
+          ...(values.isOnline && values.streamUrl ? { streamUrl: values.streamUrl } : {}),
+        },
+        status: 'draft' as const,
+      };
+      const { data } = await apiClient.post<ApiResponse<OrganizerEventItem>>('/events', payload);
+      if (!data.data) {
+        throw new Error(data.message || 'Event could not be created.');
+      }
+      return data.data;
+    },
+    onSuccess: async (created) => {
+      setSuccessMessage(`Event "${created.title}" created as a draft.`);
+      setShowCreateForm(false);
+      setSlugEditedManually(false);
+      reset();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['organizer-events', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['organizer-stats'] }),
+      ]);
+    },
+  });
+
+  const onSubmit = (values: CreateEventFormValues): void => {
+    setSuccessMessage(null);
+    createMutation.mutate(values);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Manage Events</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Create new events and review your organization&apos;s event catalog.
+          </p>
+        </div>
+        {canFetch && (
+          <button
+            type="button"
+            onClick={() => {
+              setSuccessMessage(null);
+              createMutation.reset();
+              setShowCreateForm((prev) => !prev);
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C9A45C] to-[#9B7835] px-4 py-2.5 text-sm font-semibold text-[#101010] shadow-lg shadow-[#C9A45C]/20 hover:opacity-95"
+          >
+            {showCreateForm ? (
+              <>
+                <X className="h-4 w-4" aria-hidden="true" />
+                Close Form
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Create Event
+              </>
+            )}
+          </button>
+        )}
+      </div>
+
+      {successMessage && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{successMessage}</span>
+        </div>
+      )}
+
+      {showCreateForm && (
+        <section className="glass-card rounded-2xl border border-slate-800 p-6">
+          <h2 className="text-lg font-semibold text-white">Create New Event</h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Fill in the event details below. New events are saved as drafts.
+          </p>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-5" noValidate>
+            {createMutation.isError && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{createMutation.error.message}</span>
+              </div>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="event-title" className="block text-xs font-medium text-slate-300">
+                  Event Title *
+                </label>
+                <input
+                  id="event-title"
+                  type="text"
+                  {...register('title', {
+                    onChange: (e) => {
+                      if (!slugEditedManually) {
+                        setValue('slug', toSlug(e.target.value), { shouldValidate: true });
+                      }
+                    },
+                  })}
+                  placeholder="e.g. Sunburn Arena Night"
+                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                />
+                {errors.title && (
+                  <p className="mt-1 text-xs text-rose-400">{errors.title.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="event-slug" className="block text-xs font-medium text-slate-300">
+                  URL Slug *
+                </label>
+                <input
+                  id="event-slug"
+                  type="text"
+                  {...register('slug', {
+                    onChange: () => setSlugEditedManually(true),
+                  })}
+                  placeholder="e.g. sunburn-arena-night"
+                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                />
+                {errors.slug && (
+                  <p className="mt-1 text-xs text-rose-400">{errors.slug.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="event-category" className="block text-xs font-medium text-slate-300">
+                Category *
+              </label>
+              <select
+                id="event-category"
+                {...register('categoryId')}
+                disabled={categoriesQuery.isPending}
+                className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white focus:border-indigo-400 focus:outline-none disabled:opacity-50"
+              >
+                <option value="">
+                  {categoriesQuery.isPending ? 'Loading categories...' : 'Select a category'}
+                </option>
+                {(categoriesQuery.data ?? []).map((cat) => (
+                  <option key={cat._id} value={cat._id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+              {categoriesQuery.isError && (
+                <p className="mt-1 text-xs text-rose-400">
+                  Unable to load categories: {categoriesQuery.error.message}
+                </p>
+              )}
+              {errors.categoryId && (
+                <p className="mt-1 text-xs text-rose-400">{errors.categoryId.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="event-summary" className="block text-xs font-medium text-slate-300">
+                Short Summary *
+              </label>
+              <input
+                id="event-summary"
+                type="text"
+                {...register('summary')}
+                placeholder="One-line highlight shown on event cards"
+                className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+              />
+              {errors.summary && (
+                <p className="mt-1 text-xs text-rose-400">{errors.summary.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="event-description"
+                className="block text-xs font-medium text-slate-300"
+              >
+                Description *
+              </label>
+              <textarea
+                id="event-description"
+                rows={4}
+                {...register('description')}
+                placeholder="Describe the event, lineup, highlights, and what attendees can expect..."
+                className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+              />
+              {errors.description && (
+                <p className="mt-1 text-xs text-rose-400">{errors.description.message}</p>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="event-start" className="block text-xs font-medium text-slate-300">
+                  Start Date &amp; Time *
+                </label>
+                <input
+                  id="event-start"
+                  type="datetime-local"
+                  {...register('startDate')}
+                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white focus:border-indigo-400 focus:outline-none"
+                />
+                {errors.startDate && (
+                  <p className="mt-1 text-xs text-rose-400">{errors.startDate.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="event-end" className="block text-xs font-medium text-slate-300">
+                  End Date &amp; Time *
+                </label>
+                <input
+                  id="event-end"
+                  type="datetime-local"
+                  {...register('endDate')}
+                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white focus:border-indigo-400 focus:outline-none"
+                />
+                {errors.endDate && (
+                  <p className="mt-1 text-xs text-rose-400">{errors.endDate.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-white">Venue Details</span>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    {...register('isOnline')}
+                    className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-indigo-500"
+                  />
+                  Online event
+                </label>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="venue-name" className="block text-xs font-medium text-slate-300">
+                    {isOnline ? 'Platform Name *' : 'Venue Name *'}
+                  </label>
+                  <input
+                    id="venue-name"
+                    type="text"
+                    {...register('venueName')}
+                    placeholder={isOnline ? 'e.g. Zoom Live / YouTube' : 'e.g. Palace Grounds'}
+                    className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                  />
+                  {errors.venueName && (
+                    <p className="mt-1 text-xs text-rose-400">{errors.venueName.message}</p>
+                  )}
+                </div>
+
+                {isOnline ? (
+                  <div>
+                    <label
+                      htmlFor="stream-url"
+                      className="block text-xs font-medium text-slate-300"
+                    >
+                      Stream URL (optional)
+                    </label>
+                    <input
+                      id="stream-url"
+                      type="url"
+                      {...register('streamUrl')}
+                      placeholder="https://stream.example.com/live"
+                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                    />
+                    {errors.streamUrl && (
+                      <p className="mt-1 text-xs text-rose-400">{errors.streamUrl.message}</p>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    <label
+                      htmlFor="venue-address"
+                      className="block text-xs font-medium text-slate-300"
+                    >
+                      Street Address
+                    </label>
+                    <input
+                      id="venue-address"
+                      type="text"
+                      {...register('venueAddress')}
+                      placeholder="e.g. Jayamahal Main Rd"
+                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {!isOnline && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="venue-city"
+                      className="block text-xs font-medium text-slate-300"
+                    >
+                      City
+                    </label>
+                    <input
+                      id="venue-city"
+                      type="text"
+                      {...register('venueCity')}
+                      placeholder="e.g. Bengaluru"
+                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="venue-country"
+                      className="block text-xs font-medium text-slate-300"
+                    >
+                      Country
+                    </label>
+                    <input
+                      id="venue-country"
+                      type="text"
+                      {...register('venueCountry')}
+                      placeholder="e.g. India"
+                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowCreateForm(false)}
+                className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-300 hover:border-slate-500 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={createMutation.isPending}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {createMutation.isPending && (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                )}
+                {createMutation.isPending ? 'Creating...' : 'Create Draft Event'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {!canFetch ? (
+        <div className="glass-card rounded-2xl border border-[#C9A45C]/30 p-5 text-sm text-[#C9A45C]">
+          Sign in with an organizer account to view and create events.
+        </div>
+      ) : eventsQuery.isPending ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="glass-card rounded-2xl p-5 animate-pulse space-y-3">
+              <div className="h-5 w-2/3 rounded bg-slate-800/60" />
+              <div className="h-3 w-full rounded bg-slate-800/60" />
+              <div className="h-3 w-1/2 rounded bg-slate-800/60" />
+            </div>
+          ))}
+        </div>
+      ) : eventsQuery.isError ? (
+        <div className="glass-card rounded-2xl border border-rose-500/30 p-6 text-center space-y-3">
+          <AlertCircle className="mx-auto h-7 w-7 text-rose-400" aria-hidden="true" />
+          <p className="text-sm text-rose-300">{eventsQuery.error.message}</p>
+          <button
+            type="button"
+            onClick={() => void eventsQuery.refetch()}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-2 text-xs font-semibold text-white hover:border-indigo-400"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : eventsQuery.data.length === 0 ? (
+        <EmptyState
+          icon={CalendarDays}
+          title="No events created yet"
+          description="Create your first event to configure ticket tiers and start accepting bookings."
+          action={
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create Event
+            </button>
+          }
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {eventsQuery.data.map((event) => (
+            <article
+              key={event._id}
+              className="glass-card rounded-2xl border border-slate-800 p-5 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-semibold text-white">{event.title}</h3>
+                  <p className="mt-1 line-clamp-2 text-xs text-slate-400">{event.summary}</p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium capitalize ${statusBadgeStyles[event.status]}`}
+                >
+                  {event.status}
+                </span>
+              </div>
+
+              <div className="space-y-1.5 text-xs text-slate-300">
+                <p className="flex items-center gap-2">
+                  <CalendarDays className="h-3.5 w-3.5 text-indigo-300" aria-hidden="true" />
+                  {formatEventDate(event.startDate)}
+                </p>
+                {event.venue && (
+                  <p className="flex items-center gap-2">
+                    {event.venue.isOnline ? (
+                      <Wifi className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                    ) : (
+                      <MapPin className="h-3.5 w-3.5 text-indigo-300" aria-hidden="true" />
+                    )}
+                    {event.venue.isOnline
+                      ? `${event.venue.name} (Online)`
+                      : [event.venue.name, event.venue.city, event.venue.country]
+                          .filter(Boolean)
+                          .join(', ')}
+                  </p>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

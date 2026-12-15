@@ -11,6 +11,7 @@ import { CustomerOverviewPage } from '@/pages/customer/CustomerOverviewPage';
 import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
+import { OrganizerEventsPage } from '@/pages/organizer/OrganizerEventsPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
 import { EventDetailPage } from '@/pages/public/EventDetailPage';
 import { EventsPage } from '@/pages/public/EventsPage';
@@ -65,17 +66,7 @@ export const AppRouter: React.FC = () => {
         <Route element={<ProtectedRoute allowedRoles={['organizer']} />}>
           <Route path="/organizer" element={<OrganizerLayout />}>
             <Route index element={<OrganizerOverviewPage />} />
-            <Route
-              path="events"
-              element={
-                <SectionPlaceholder
-                  title="Manage Events"
-                  subtitle="Create, publish, and configure ticket tiers."
-                  endpoint="GET /api/v1/organizer/events"
-                  owner="Member 2 (Organizer)"
-                />
-              }
-            />
+            <Route path="events" element={<OrganizerEventsPage />} />
             <Route
               path="bookings"
               element={

@@ -108,7 +108,13 @@ organizerRouter.get(
   authenticate,
   authorizeRoles('organizer', 'admin'),
   asyncHandler(async (req, res) => {
-    const organizer = await Organizer.findOne({ ownerId: req.user?.userId }).select('_id').lean();
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
     if (!organizer) {
       return sendResponse(res, 200, 'Organizer events retrieved', []);
     }

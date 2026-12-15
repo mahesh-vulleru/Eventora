@@ -5,7 +5,9 @@ import { validateRequest } from '../../middleware/validate';
 import { ApiError } from '../../utils/ApiError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { sendResponse } from '../../utils/ApiResponse';
+import { Types } from 'mongoose';
 import { Organizer } from '../organizers/organizer.model';
+import { OrganizerMember } from '../organizers/organizerMember.model';
 import { InventoryHold } from '../tickets/inventoryHold.model';
 import { TicketType } from '../tickets/ticketType.model';
 import { Event } from './event.model';
@@ -117,9 +119,22 @@ eventRouter.post(
   authorizeRoles('organizer', 'admin'),
   validateRequest(createEventSchema),
   asyncHandler(async (req, res) => {
-    const organizer = await Organizer.findOne({ ownerId: req.user?.userId }).select('_id').lean();
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
     if (!organizer) {
       throw new ApiError(403, 'Organizer profile required to create events');
+    }
+
+    const existingSlug = await Event.findOne({ slug: req.body.slug.toLowerCase() })
+      .select('_id')
+      .lean();
+    if (existingSlug) {
+      throw new ApiError(409, 'An event with this slug already exists');
     }
 
     const event = await Event.create({
