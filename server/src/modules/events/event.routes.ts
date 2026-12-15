@@ -43,6 +43,12 @@ const createEventSchema = z.object({
         country: z.string().optional().default(''),
         isOnline: z.boolean().default(false),
         streamUrl: z.string().url().optional(),
+        coordinates: z
+          .object({
+            lat: z.number().min(-90).max(90),
+            lng: z.number().min(-180).max(180),
+          })
+          .optional(),
       }),
       status: z.enum(['draft', 'published']).optional().default('draft'),
     })
@@ -266,6 +272,7 @@ eventRouter.get(
             city: event.venue.city ?? '',
             country: event.venue.country ?? '',
             isOnline: Boolean(event.venue.isOnline),
+            coordinates: event.venue.coordinates ?? null,
           }
         : null,
       organizer: organizer
