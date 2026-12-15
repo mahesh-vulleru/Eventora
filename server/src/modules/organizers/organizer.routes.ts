@@ -362,3 +362,80 @@ organizerRouter.get(
     });
   })
 );
+
+organizerRouter.get(
+  '/my/revenue-chart',
+  asyncHandler(async (req, res) => {
+    const userId = new Types.ObjectId(req.user!.userId);
+
+    const organizerMember = await OrganizerMember.findOne({
+      userId,
+      status: 'active',
+    }).lean();
+
+    if (!organizerMember) {
+      throw new ApiError(404, 'Organizer profile not found');
+    }
+
+    const organizerId = organizerMember.organizerId;
+
+    const events = await Event.find({ organizerId }).select('_id').lean();
+    const eventIds = events.map((e) => e._id);
+
+    const confirmedBookings = await Booking.find({
+      eventId: { $in: eventIds },
+      status: 'confirmed',
+    })
+      .select('_id createdAt')
+      .lean();
+
+    const bookingIds = confirmedBookings.map((b) => b._id);
+
+    // Get payments for confirmed bookings (captured, authorized, refunded)
+    const payments = await Payment.find({
+      bookingId: { $in: bookingIds },
+      status: { $in: ['captured', 'authorized', 'refunded'] },
+    })
+      .select('amount status createdAt')
+      .lean();
+
+    // Calculate monthly revenue for last 6 months
+    const now = new Date();
+    const startMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+    const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+
+    const monthlyRevenue = new Map<string, number>();
+
+    payments.forEach((payment) => {
+      const paymentDate = new Date(payment.createdAt);
+      if (paymentDate < startMonth || paymentDate >= nextMonthStart) return;
+
+      const monthKey = `${paymentDate.getUTCFullYear()}-${String(paymentDate.getUTCMonth() + 1).padStart(2, '0')}`;
+      const currentRevenue = monthlyRevenue.get(monthKey) ?? 0;
+
+      if (payment.status === 'refunded') {
+        monthlyRevenue.set(monthKey, currentRevenue - payment.amount);
+      } else {
+        monthlyRevenue.set(monthKey, currentRevenue + payment.amount);
+      }
+    });
+
+    const months = Array.from({ length: 6 }, (_, index) => {
+      const monthDate = new Date(Date.UTC(startMonth.getUTCFullYear(), startMonth.getUTCMonth() + index, 1));
+      const monthKey = `${monthDate.getUTCFullYear()}-${String(monthDate.getUTCMonth() + 1).padStart(2, '0')}`;
+      const label = new Intl.DateTimeFormat('en', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(monthDate);
+
+      return {
+        month: monthKey,
+        label,
+        revenue: monthlyRevenue.get(monthKey) ?? 0,
+      };
+    });
+
+    sendResponse(res, 200, 'Monthly revenue chart data retrieved successfully', { months });
+  })
+);
