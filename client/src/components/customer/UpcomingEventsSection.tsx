@@ -215,8 +215,24 @@ export const UpcomingEventsSection: React.FC = () => {
         if (!result) {
           throw new Error(response.data.message || 'Upcoming bookings were not returned.');
         }
-        setBookings(result.bookings);
-        setCount(result.count);
+        const nowMs = Date.now();
+        const upcomingOnly = (result.bookings ?? [])
+          .filter((b) => {
+            if (b.status?.toLowerCase() === 'cancelled') return false;
+            const endMs = b.event?.endDate
+              ? new Date(b.event.endDate).getTime()
+              : b.event?.startDate
+                ? new Date(b.event.startDate).getTime()
+                : NaN;
+            return Number.isNaN(endMs) || endMs >= nowMs;
+          })
+          .sort((a, b) => {
+            const aTime = a.event?.startDate ? new Date(a.event.startDate).getTime() : Infinity;
+            const bTime = b.event?.startDate ? new Date(b.event.startDate).getTime() : Infinity;
+            return aTime - bTime;
+          });
+        setBookings(upcomingOnly);
+        setCount(upcomingOnly.length);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to fetch upcoming events';
         if (message.toLowerCase().includes('authentication') || message.toLowerCase().includes('token')) {
