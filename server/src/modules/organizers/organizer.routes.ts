@@ -355,27 +355,20 @@ organizerRouter.get(
   '/my/stats',
   asyncHandler(async (req, res) => {
     const userId = new Types.ObjectId(req.user!.userId);
-
-    const organizerMember = await OrganizerMember.findOne({
-      userId,
-      status: 'active',
-    }).lean();
-
-    if (!organizerMember) {
-      throw new ApiError(404, 'Organizer profile not found');
-    }
-
-    const organizerId = organizerMember.organizerId;
+    const { organizer } = await resolveOrganizerAccess(userId);
+    const organizerId = organizer._id;
 
     const events = await Event.find({ organizerId }).select('_id').lean();
     const eventIds = events.map((e) => e._id);
 
-    const confirmedBookings = await Booking.find({
+    const allBookings = await Booking.find({
       eventId: { $in: eventIds },
-      status: 'confirmed',
     })
-      .select('items _id')
+      .select('items status _id')
       .lean();
+
+    const confirmedBookings = allBookings.filter((b) => b.status === 'confirmed');
+    const allBookingIds = allBookings.map((b) => b._id);
 
     const [totalEvents, publishedEvents, draftEvents, pendingApprovalEvents, validTickets, payments] =
       await Promise.all([
@@ -389,13 +382,40 @@ organizerRouter.get(
         })
           .select('eventId attendeeEmail')
           .lean(),
-        Payment.find({
-          bookingId: { $in: confirmedBookings.map((b) => b._id) },
-          status: { $in: ['captured', 'authorized', 'refunded'] },
-        })
-          .select('amount status')
-          .lean(),
+        allBookingIds.length > 0
+          ? Payment.find({
+              bookingId: { $in: allBookingIds },
+              status: { $in: ['captured', 'authorized'] },
+            })
+              .select('_id bookingId amount currency status')
+              .lean()
+          : [],
       ]);
+
+    // Deduplicate multiple captured/authorized payments per booking to prevent double counting
+    const uniquePaymentsByBooking = new Map<
+      string,
+      { _id: Types.ObjectId; amount: number; currency: string; status: string }
+    >();
+    payments.forEach((p) => {
+      const key = p.bookingId.toString();
+      const prev = uniquePaymentsByBooking.get(key);
+      if (!prev || (prev.status !== 'captured' && p.status === 'captured')) {
+        uniquePaymentsByBooking.set(key, p);
+      }
+    });
+
+    const activePayments = Array.from(uniquePaymentsByBooking.values());
+    const activePaymentIds = activePayments.map((p) => p._id);
+    const processedPartialRefunds =
+      activePaymentIds.length > 0
+        ? await Refund.find({
+            paymentId: { $in: activePaymentIds },
+            status: 'processed',
+          })
+            .select('amount')
+            .lean()
+        : [];
 
     const totalTicketsSold = confirmedBookings.reduce(
       (sum, b) => sum + b.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
@@ -416,10 +436,10 @@ organizerRouter.get(
       0
     );
 
-    const totalRevenue = payments.reduce((sum, p) => {
-      if (p.status === 'refunded') return sum - p.amount;
-      return sum + p.amount;
-    }, 0);
+    const grossCaptured = activePayments.reduce((sum, p) => sum + p.amount, 0);
+    const totalRefunded = processedPartialRefunds.reduce((sum, r) => sum + r.amount, 0);
+    const totalRevenue = Math.max(0, grossCaptured - totalRefunded);
+    const currency = activePayments[0]?.currency ?? 'INR';
 
     sendResponse(res, 200, 'Organizer stats retrieved successfully', {
       totalEvents,
@@ -429,6 +449,7 @@ organizerRouter.get(
       totalTicketsSold,
       totalAttendees,
       totalRevenue,
+      currency,
     });
   })
 );
