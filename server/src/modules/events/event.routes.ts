@@ -175,6 +175,118 @@ eventRouter.post(
   })
 );
 
+const draftEventSchema = z.object({
+  body: z
+    .object({
+      title: z.string().trim().min(2).max(160),
+      slug: z.string().trim().min(2).max(160).optional(),
+      summary: z.string().trim().max(500).optional(),
+      description: z.string().trim().optional(),
+      categoryId: z.string().optional(),
+      bannerUrl: z.string().url().optional(),
+      galleryUrls: z.array(z.string().url()).optional(),
+      startDate: z.string().datetime().optional(),
+      endDate: z.string().datetime().optional(),
+      venue: z
+        .object({
+          name: z.string().optional().default(''),
+          address: z.string().optional().default(''),
+          city: z.string().optional().default(''),
+          country: z.string().optional().default(''),
+          isOnline: z.boolean().default(false),
+          streamUrl: z.string().url().optional(),
+        })
+        .optional(),
+    })
+    .refine(
+      (data) => {
+        if (!data.startDate || !data.endDate) return true;
+        return new Date(data.endDate) > new Date(data.startDate);
+      },
+      { message: 'endDate must be after startDate', path: ['endDate'] }
+    ),
+});
+
+const toDraftSlug = (title: string, providedSlug?: string): string => {
+  const base = (providedSlug || title)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return base || `draft-${Date.now()}`;
+};
+
+eventRouter.post(
+  '/drafts',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  validateRequest(draftEventSchema),
+  asyncHandler(async (req, res) => {
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+    if (!organizer) {
+      throw new ApiError(403, 'Organizer profile required to save drafts');
+    }
+
+    let slug = toDraftSlug(req.body.title, req.body.slug);
+    const slugConflict = await Event.exists({ slug });
+    if (slugConflict) {
+      slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    }
+
+    const draft = await Event.create({
+      ...req.body,
+      slug,
+      organizerId: organizer._id,
+      status: 'draft',
+    });
+    sendResponse(res, 201, 'Event draft saved successfully', draft);
+  })
+);
+
+eventRouter.patch(
+  '/drafts/:id',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  validateRequest(draftEventSchema),
+  asyncHandler(async (req, res) => {
+    if (!Types.ObjectId.isValid(req.params.id)) {
+      throw new ApiError(400, 'Invalid draft ID');
+    }
+    let filter: Record<string, unknown> = { _id: req.params.id, status: 'draft' };
+    if (req.user?.role !== 'admin') {
+      const userId = new Types.ObjectId(req.user!.userId);
+      const member = await OrganizerMember.findOne({ userId, status: 'active' })
+        .select('organizerId')
+        .lean();
+      const organizer = member
+        ? { _id: member.organizerId }
+        : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+      if (!organizer) {
+        throw new ApiError(403, 'Organizer profile required');
+      }
+      filter = { _id: req.params.id, organizerId: organizer._id, status: 'draft' };
+    }
+
+    const updated = await Event.findOneAndUpdate(
+      filter,
+      { $set: { ...req.body, status: 'draft' } },
+      { new: true, runValidators: true }
+    ).lean();
+    if (!updated) {
+      throw new ApiError(404, 'Draft event not found or unauthorized');
+    }
+    sendResponse(res, 200, 'Event draft updated successfully', updated);
+  })
+);
+
 eventRouter.post(
   '/',
   authenticate,
