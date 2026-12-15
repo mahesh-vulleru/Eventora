@@ -239,3 +239,68 @@ ticketRouter.delete(
     sendResponse(res, 200, 'Inventory hold released', hold);
   })
 );
+
+const updateTicketPricingSchema = z.object({
+  body: z
+    .object({
+      price: z.coerce.number().min(0),
+      currency: z.string().trim().min(3).max(5).optional(),
+      quantityTotal: z.coerce.number().int().min(1),
+      maxPerOrder: z.coerce.number().int().min(1).max(50),
+      salesStartAt: z.string().datetime().nullable().optional(),
+      salesEndAt: z.string().datetime().nullable().optional(),
+      isActive: z.boolean().optional(),
+    })
+    .refine(
+      (data) => {
+        if (!data.salesStartAt || !data.salesEndAt) return true;
+        return new Date(data.salesEndAt).getTime() > new Date(data.salesStartAt).getTime();
+      },
+      { message: 'salesEndAt must be after salesStartAt', path: ['salesEndAt'] }
+    ),
+});
+
+ticketRouter.patch(
+  '/types/:ticketTypeId/pricing',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  validateRequest(updateTicketPricingSchema),
+  asyncHandler(async (req, res) => {
+    if (!Types.ObjectId.isValid(req.params.ticketTypeId)) {
+      throw new ApiError(400, 'Invalid ticket category ID');
+    }
+
+    const ticketType = await TicketType.findById(req.params.ticketTypeId);
+    if (!ticketType) {
+      throw new ApiError(404, 'Ticket category not found');
+    }
+
+    await assertEventOwnership(
+      ticketType.eventId.toString(),
+      req.user?.userId,
+      req.user?.role
+    );
+
+    if (req.body.quantityTotal < (ticketType.quantitySold ?? 0)) {
+      throw new ApiError(
+        409,
+        `Total capacity cannot be less than sold tickets (${ticketType.quantitySold})`
+      );
+    }
+
+    ticketType.price = req.body.price;
+    if (req.body.currency !== undefined) ticketType.currency = req.body.currency;
+    ticketType.quantityTotal = req.body.quantityTotal;
+    ticketType.maxPerOrder = req.body.maxPerOrder;
+    if (req.body.salesStartAt !== undefined) {
+      ticketType.salesStartAt = req.body.salesStartAt ? new Date(req.body.salesStartAt) : undefined;
+    }
+    if (req.body.salesEndAt !== undefined) {
+      ticketType.salesEndAt = req.body.salesEndAt ? new Date(req.body.salesEndAt) : undefined;
+    }
+    if (req.body.isActive !== undefined) ticketType.isActive = req.body.isActive;
+
+    await ticketType.save();
+    sendResponse(res, 200, 'Ticket pricing updated successfully', ticketType);
+  })
+);

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Loader2, Plus, Ticket, Trash2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Plus, SlidersHorizontal, Ticket, Trash2 } from 'lucide-react';
+import { TicketPricingForm } from '@/components/organizer/TicketPricingForm';
 import { apiClient } from '@/services/api';
 import type { ApiResponse } from '@/types';
 
@@ -16,6 +17,8 @@ export interface OrganizerTicketCategory {
   quantityTotal: number;
   quantitySold: number;
   maxPerOrder: number;
+  salesStartAt?: string | null;
+  salesEndAt?: string | null;
   isActive: boolean;
 }
 
@@ -37,6 +40,7 @@ export const TicketCategoriesSection: React.FC<TicketCategoriesSectionProps> = (
   const [isActive, setIsActive] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [editingPricingId, setEditingPricingId] = useState<string | null>(null);
 
   const categoriesQuery = useQuery({
     queryKey: ['organizer-ticket-categories', eventId],
@@ -157,41 +161,54 @@ export const TicketCategoriesSection: React.FC<TicketCategoriesSectionProps> = (
       ) : (
         <div className="space-y-2">
           {categoriesQuery.data.map((cat) => (
-            <div
-              key={cat._id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2.5 text-xs"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-white">{cat.name}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                      cat.isActive
-                        ? 'bg-emerald-500/15 text-emerald-300'
-                        : 'bg-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {cat.isActive ? 'Active' : 'Inactive'}
-                  </span>
+            <div key={cat._id} className="space-y-2">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2.5 text-xs">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-white">{cat.name}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        cat.isActive
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {cat.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-slate-400">
+                    {cat.currency} {cat.price} • {cat.quantitySold}/{cat.quantityTotal} sold • max{' '}
+                    {cat.maxPerOrder}/order
+                  </p>
                 </div>
-                <p className="mt-0.5 text-slate-400">
-                  {cat.currency} {cat.price} • {cat.quantitySold}/{cat.quantityTotal} sold
-                </p>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingPricingId((prev) => (prev === cat._id ? null : cat._id))
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-indigo-300 hover:border-indigo-400"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                    {editingPricingId === cat._id ? 'Close' : 'Pricing'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleteMutation.isPending || cat.quantitySold > 0}
+                    onClick={() => deleteMutation.mutate(cat._id)}
+                    title={
+                      cat.quantitySold > 0
+                        ? 'Categories with sold tickets cannot be deleted'
+                        : `Delete ${cat.name}`
+                    }
+                    aria-label={`Delete ${cat.name} category`}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                disabled={deleteMutation.isPending || cat.quantitySold > 0}
-                onClick={() => deleteMutation.mutate(cat._id)}
-                title={
-                  cat.quantitySold > 0
-                    ? 'Categories with sold tickets cannot be deleted'
-                    : `Delete ${cat.name}`
-                }
-                aria-label={`Delete ${cat.name} category`}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+              {editingPricingId === cat._id && <TicketPricingForm category={cat} />}
             </div>
           ))}
         </div>
