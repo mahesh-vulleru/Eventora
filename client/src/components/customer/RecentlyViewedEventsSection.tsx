@@ -1,127 +1,149 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, CalendarDays, MapPin } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { AlertCircle, ArrowRight, Calendar, Clock, MapPin, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
+import { EVENT_IMAGES } from '@/config/eventImages';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
-import type { ApiResponse, RecentlyViewedEvents } from '@/types';
+import type { ApiResponse } from '@/types';
 
-const formatDate = (date: string): string => {
-  const parsedDate = new Date(date);
-  if (Number.isNaN(parsedDate.getTime())) return 'Date to be announced';
-  return new Intl.DateTimeFormat('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(parsedDate);
+interface RecentlyViewedEventItem {
+  _id: string;
+  title: string;
+  slug: string;
+  bannerUrl?: string;
+  startDate: string;
+  venue?: {
+    name?: string;
+    city?: string;
+    isOnline?: boolean;
+  };
+}
+
+const formatDate = (iso?: string): string => {
+  if (!iso) return 'TBA';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'TBA';
+  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(d);
 };
 
 export const RecentlyViewedEventsSection: React.FC = () => {
-  const { user } = useAuth();
-  const recentlyViewedQuery = useQuery({
-    queryKey: ['customer-recently-viewed', user?.id],
-    enabled: Boolean(user?.id),
+  const { isAuthenticated } = useAuth();
+  const hasToken = Boolean(localStorage.getItem('eventora_token'));
+  const canFetch = isAuthenticated && hasToken;
+
+  const recentQuery = useQuery({
+    queryKey: ['events', 'recently-viewed'],
+    enabled: canFetch,
     queryFn: async () => {
-      const { data } =
-        await apiClient.get<ApiResponse<RecentlyViewedEvents>>('/users/me/recently-viewed');
-      if (!data.data) {
-        throw new Error(data.message || 'Recently viewed events were not returned.');
-      }
-      return data.data;
+      const { data } = await apiClient.get<
+        ApiResponse<RecentlyViewedEventItem[] | { events?: RecentlyViewedEventItem[] }>
+      >('/events/recently-viewed');
+      const payload = data.data;
+      if (Array.isArray(payload)) return payload;
+      return payload?.events ?? [];
     },
   });
 
-  if (recentlyViewedQuery.isPending) {
-    return (
-      <section className="glass-card rounded-2xl p-6">
-        <h2 className="text-lg font-semibold text-white">Recently Viewed</h2>
-        <p className="mt-3 text-sm text-slate-400">Loading your recently viewed events...</p>
-      </section>
-    );
+  if (!canFetch) {
+    return null;
   }
 
-  if (recentlyViewedQuery.isError) {
-    return (
-      <section className="glass-card space-y-3 rounded-2xl p-6">
-        <h2 className="text-lg font-semibold text-white">Recently Viewed</h2>
-        <p role="alert" className="text-sm text-rose-400">
-          Unable to load recently viewed events: {recentlyViewedQuery.error.message}
-        </p>
-        <button
-          type="button"
-          onClick={() => void recentlyViewedQuery.refetch()}
-          className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-white hover:border-indigo-400"
-        >
-          Try again
-        </button>
-      </section>
-    );
-  }
-
-  const events = recentlyViewedQuery.data.events;
+  const events = recentQuery.data ?? [];
 
   return (
     <section className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-white">Recently Viewed</h2>
-        <p className="mt-1 text-sm text-slate-400">Pick up where you left off.</p>
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold text-[#1A1A1A]">Recently Viewed</h2>
+        <Link to="/events" className="text-xs font-semibold text-[#1B3B2B] hover:underline">
+          Browse All →
+        </Link>
       </div>
 
-      {events.length === 0 ? (
+      {recentQuery.isPending ? (
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="editorial-card animate-pulse rounded-2xl overflow-hidden">
+              <div className="aspect-[16/10] bg-[#E5DEC9]/60" />
+              <div className="p-5 space-y-3">
+                <div className="h-5 w-3/4 rounded bg-[#E5DEC9]/70" />
+                <div className="h-3.5 w-1/2 rounded bg-[#E5DEC9]/50" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : recentQuery.isError ? (
+        <div className="editorial-card rounded-2xl border-rose-300 p-6 text-center space-y-3">
+          <AlertCircle className="mx-auto h-6 w-6 text-rose-600" />
+          <p className="text-sm text-rose-700">
+            {recentQuery.error instanceof Error
+              ? recentQuery.error.message
+              : 'Unable to load recently viewed events.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => recentQuery.refetch()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DEC9] bg-[#FAF6EE] px-4 py-2 text-xs font-semibold text-[#1A1A1A]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </div>
+      ) : events.length === 0 ? (
         <EmptyState
-          icon={CalendarClock}
+          icon={Clock}
           title="No recently viewed events"
-          description="Events you open will appear here for quick access."
-          action={
-            <Link
-              to="/events"
-              className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400"
-            >
-              Browse events
-            </Link>
-          }
+          description="Events you explore will appear here so you can easily return to them."
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {events.map((event) => (
-            <Link
-              key={event.id}
-              to={`/events/${encodeURIComponent(event.slug)}`}
-              className="glass-card overflow-hidden rounded-2xl transition hover:border-indigo-400/40"
-            >
-              {event.bannerUrl ? (
-                <img
-                  src={event.bannerUrl}
-                  alt={`${event.title} banner`}
-                  className="h-36 w-full object-cover"
-                  loading="lazy"
-                />
-              ) : (
-                <div className="flex h-36 items-center justify-center bg-gradient-to-br from-purple-900/40 to-indigo-900/40">
-                  <CalendarClock className="h-8 w-8 text-indigo-300" />
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {events.slice(0, 6).map((event) => {
+            const venueLabel = event.venue?.isOnline
+              ? 'Online Event'
+              : [event.venue?.name, event.venue?.city].filter(Boolean).join(', ') || 'Venue TBA';
+
+            return (
+              <motion.article
+                key={event._id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="editorial-card group overflow-hidden rounded-2xl transition-all hover:-translate-y-0.5"
+              >
+                <div className="aspect-[16/10] w-full overflow-hidden bg-[#13293D]">
+                  <img
+                    src={event.bannerUrl || EVENT_IMAGES.fallback}
+                    alt={event.title}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.src = EVENT_IMAGES.fallback;
+                    }}
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
                 </div>
-              )}
-              <div className="space-y-2 p-4">
-                <h3 className="line-clamp-1 font-semibold text-white">{event.title}</h3>
-                <p className="line-clamp-2 min-h-10 text-sm text-slate-400">{event.summary}</p>
-                <p className="flex items-center gap-2 text-xs text-slate-400">
-                  <CalendarDays className="h-4 w-4 shrink-0 text-indigo-300" />
-                  {formatDate(event.startDate)}
-                </p>
-                {event.venue && (
-                  <p className="flex items-center gap-2 text-xs text-slate-400">
-                    <MapPin className="h-4 w-4 shrink-0 text-indigo-300" />
-                    {event.venue.isOnline
-                      ? 'Online event'
-                      : [event.venue.name, event.venue.city, event.venue.country]
-                          .filter(Boolean)
-                          .join(', ')}
-                  </p>
-                )}
-                <p className="text-xs text-slate-500">Viewed {formatDate(event.viewedAt)}</p>
-              </div>
-            </Link>
-          ))}
+                <div className="p-5 space-y-3">
+                  <h3 className="text-lg font-bold text-[#1A1A1A] line-clamp-1">{event.title}</h3>
+                  <div className="space-y-1 text-xs text-[#5E5A52]">
+                    <div className="flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-[#1B3B2B]" />
+                      <span>{formatDate(event.startDate)}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-[#C26D4A]" />
+                      <span className="truncate">{venueLabel}</span>
+                    </div>
+                  </div>
+                  <Link
+                    to={`/events/${event.slug}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B3B2B] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                  >
+                    View Event <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
       )}
     </section>

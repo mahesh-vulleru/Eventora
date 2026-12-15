@@ -1,123 +1,151 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, MapPin, Sparkles } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { AlertCircle, ArrowRight, Calendar, Compass, MapPin, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
-import { useAuth } from '@/contexts/AuthContext';
+import { EVENT_IMAGES } from '@/config/eventImages';
 import { apiClient } from '@/services/api';
-import type { ApiResponse, RecommendedEvents } from '@/types';
+import type { ApiResponse } from '@/types';
 
-const formatDate = (date: string): string => {
-  const parsedDate = new Date(date);
-  if (Number.isNaN(parsedDate.getTime())) return 'Date to be announced';
-  return new Intl.DateTimeFormat('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(parsedDate);
+interface RecommendedEventItem {
+  _id: string;
+  title: string;
+  slug: string;
+  summary?: string;
+  bannerUrl?: string;
+  startDate: string;
+  venue?: {
+    name?: string;
+    city?: string;
+    isOnline?: boolean;
+  };
+}
+
+const formatDate = (iso?: string): string => {
+  if (!iso) return 'TBA';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'TBA';
+  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(d);
 };
 
 export const RecommendedEventsSection: React.FC = () => {
-  const { user } = useAuth();
-  const recommendationsQuery = useQuery({
-    queryKey: ['customer-recommended-events', user?.id],
-    enabled: Boolean(user?.id),
+  const recQuery = useQuery({
+    queryKey: ['events', 'recommendations'],
     queryFn: async () => {
-      const { data } =
-        await apiClient.get<ApiResponse<RecommendedEvents>>('/recommendations/events');
-      if (!data.data) {
-        throw new Error(data.message || 'Recommended events were not returned.');
-      }
-      return data.data;
+      const { data } = await apiClient.get<
+        ApiResponse<RecommendedEventItem[] | { events?: RecommendedEventItem[] }>
+      >('/events/recommendations');
+      const payload = data.data;
+      if (Array.isArray(payload)) return payload;
+      return payload?.events ?? [];
     },
   });
 
-  if (recommendationsQuery.isPending) {
-    return (
-      <section className="glass-card rounded-2xl p-6">
-        <h2 className="text-lg font-semibold text-white">Recommended for You</h2>
-        <p className="mt-3 text-sm text-slate-400">Finding events you might enjoy...</p>
-      </section>
-    );
-  }
-
-  if (recommendationsQuery.isError) {
-    return (
-      <section className="glass-card space-y-3 rounded-2xl p-6">
-        <h2 className="text-lg font-semibold text-white">Recommended for You</h2>
-        <p role="alert" className="text-sm text-rose-400">
-          Unable to load recommendations: {recommendationsQuery.error.message}
-        </p>
-        <button
-          type="button"
-          onClick={() => void recommendationsQuery.refetch()}
-          className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-white hover:border-indigo-400"
-        >
-          Try again
-        </button>
-      </section>
-    );
-  }
-
-  const events = recommendationsQuery.data.events;
+  const events = recQuery.data ?? [];
 
   return (
     <section className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-white">Recommended for You</h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Based on events you have saved or viewed, plus featured upcoming events.
-        </p>
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold text-[#1A1A1A]">Recommended For You</h2>
+        <Link to="/events" className="text-xs font-semibold text-[#1B3B2B] hover:underline">
+          Explore More →
+        </Link>
       </div>
 
-      {events.length === 0 ? (
+      {recQuery.isPending ? (
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="editorial-card animate-pulse rounded-2xl overflow-hidden">
+              <div className="aspect-[16/10] bg-[#E5DEC9]/60" />
+              <div className="p-5 space-y-3">
+                <div className="h-5 w-3/4 rounded bg-[#E5DEC9]/70" />
+                <div className="h-3.5 w-1/2 rounded bg-[#E5DEC9]/50" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : recQuery.isError ? (
+        <div className="editorial-card rounded-2xl border-rose-300 p-6 text-center space-y-3">
+          <AlertCircle className="mx-auto h-6 w-6 text-rose-600" />
+          <p className="text-sm text-rose-700">
+            {recQuery.error instanceof Error
+              ? recQuery.error.message
+              : 'Unable to load recommendations.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => recQuery.refetch()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DEC9] bg-[#FAF6EE] px-4 py-2 text-xs font-semibold text-[#1A1A1A]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </div>
+      ) : events.length === 0 ? (
         <EmptyState
-          icon={Sparkles}
-          title="No recommendations yet"
-          description="There are no upcoming events to recommend right now. Check back soon."
+          icon={Compass}
+          title="No recommendations available yet"
+          description="Explore upcoming events to discover experiences tailored to your interests."
+          action={
+            <Link
+              to="/events"
+              className="inline-block rounded-xl bg-[#1B3B2B] px-4 py-2 text-xs font-semibold text-white"
+            >
+              Browse Events
+            </Link>
+          }
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {events.map((event) => (
-            <Link
-              key={event.id}
-              to={`/events/${encodeURIComponent(event.slug)}`}
-              className="glass-card overflow-hidden rounded-2xl transition hover:border-indigo-400/40"
-            >
-              {event.bannerUrl ? (
-                <img
-                  src={event.bannerUrl}
-                  alt={`${event.title} banner`}
-                  className="h-36 w-full object-cover"
-                  loading="lazy"
-                />
-              ) : (
-                <div className="flex h-36 items-center justify-center bg-gradient-to-br from-purple-900/40 to-indigo-900/40">
-                  <Sparkles className="h-8 w-8 text-indigo-300" />
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {events.map((event) => {
+            const venueLabel = event.venue?.isOnline
+              ? 'Online Event'
+              : [event.venue?.name, event.venue?.city].filter(Boolean).join(', ') || 'Venue TBA';
+
+            return (
+              <motion.article
+                key={event._id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="editorial-card group overflow-hidden rounded-2xl transition-all hover:-translate-y-0.5"
+              >
+                <div className="aspect-[16/10] w-full overflow-hidden bg-[#13293D]">
+                  <img
+                    src={event.bannerUrl || EVENT_IMAGES.fallback}
+                    alt={event.title}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.src = EVENT_IMAGES.fallback;
+                    }}
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
                 </div>
-              )}
-              <div className="space-y-2 p-4">
-                <span className="inline-flex rounded-full bg-indigo-500/15 px-2.5 py-1 text-xs font-medium text-indigo-300">
-                  {event.recommendationReason}
-                </span>
-                <h3 className="line-clamp-1 font-semibold text-white">{event.title}</h3>
-                <p className="line-clamp-2 min-h-10 text-sm text-slate-400">{event.summary}</p>
-                <p className="flex items-center gap-2 text-xs text-slate-400">
-                  <CalendarDays className="h-4 w-4 shrink-0 text-indigo-300" />
-                  {formatDate(event.startDate)}
-                </p>
-                {event.venue && (
-                  <p className="flex items-center gap-2 text-xs text-slate-400">
-                    <MapPin className="h-4 w-4 shrink-0 text-indigo-300" />
-                    {event.venue.isOnline
-                      ? 'Online event'
-                      : [event.venue.name, event.venue.city, event.venue.country]
-                          .filter(Boolean)
-                          .join(', ')}
-                  </p>
-                )}
-              </div>
-            </Link>
-          ))}
+                <div className="p-5 space-y-3">
+                  <h3 className="text-lg font-bold text-[#1A1A1A] line-clamp-1">{event.title}</h3>
+                  {event.summary && (
+                    <p className="text-xs text-[#5E5A52] line-clamp-2">{event.summary}</p>
+                  )}
+                  <div className="space-y-1 text-xs text-[#5E5A52]">
+                    <div className="flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-[#1B3B2B]" />
+                      <span>{formatDate(event.startDate)}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-[#C26D4A]" />
+                      <span className="truncate">{venueLabel}</span>
+                    </div>
+                  </div>
+                  <Link
+                    to={`/events/${event.slug}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B3B2B] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                  >
+                    View Event <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
       )}
     </section>
