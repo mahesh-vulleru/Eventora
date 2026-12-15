@@ -141,6 +141,7 @@ export const OrganizerEventsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [expandedTicketsEventId, setExpandedTicketsEventId] = useState<string | null>(null);
   const [expandedSeatingEventId, setExpandedSeatingEventId] = useState<string | null>(null);
@@ -204,6 +205,35 @@ export const OrganizerEventsPage: React.FC = () => {
 
   const createMutation = useMutation({
     mutationFn: async (values: CreateEventFormValues) => {
+      const venuePayload = {
+        name: values.venueName,
+        address: values.venueAddress || '',
+        city: values.venueCity || '',
+        country: values.venueCountry || '',
+        isOnline: values.isOnline,
+        ...(values.isOnline && values.streamUrl ? { streamUrl: values.streamUrl } : {}),
+      };
+
+      if (editingEventId) {
+        const updatePayload = {
+          title: values.title,
+          summary: values.summary,
+          description: values.description,
+          categoryId: values.categoryId,
+          startDate: new Date(values.startDate).toISOString(),
+          endDate: new Date(values.endDate).toISOString(),
+          venue: venuePayload,
+        };
+        const { data } = await apiClient.put<ApiResponse<OrganizerEventItem>>(
+          `/events/${encodeURIComponent(editingEventId)}`,
+          updatePayload
+        );
+        if (!data.data) {
+          throw new Error(data.message || 'Event could not be updated.');
+        }
+        return data.data;
+      }
+
       const payload = {
         title: values.title,
         slug: values.slug,
@@ -212,14 +242,7 @@ export const OrganizerEventsPage: React.FC = () => {
         categoryId: values.categoryId,
         startDate: new Date(values.startDate).toISOString(),
         endDate: new Date(values.endDate).toISOString(),
-        venue: {
-          name: values.venueName,
-          address: values.venueAddress || '',
-          city: values.venueCity || '',
-          country: values.venueCountry || '',
-          isOnline: values.isOnline,
-          ...(values.isOnline && values.streamUrl ? { streamUrl: values.streamUrl } : {}),
-        },
+        venue: venuePayload,
         status: 'draft' as const,
       };
       const { data } = await apiClient.post<ApiResponse<OrganizerEventItem>>('/events', payload);
@@ -228,9 +251,15 @@ export const OrganizerEventsPage: React.FC = () => {
       }
       return data.data;
     },
-    onSuccess: async (created) => {
-      setSuccessMessage(`Event "${created.title}" created as a draft.`);
+    onSuccess: async (saved) => {
+      setSuccessMessage(
+        editingEventId
+          ? `Event "${saved.title}" updated successfully.`
+          : `Event "${saved.title}" created as a draft.`
+      );
       setShowCreateForm(false);
+      setEditingEventId(null);
+      setEditingDraftId(null);
       setSlugEditedManually(false);
       reset();
       await Promise.all([
@@ -302,7 +331,33 @@ export const OrganizerEventsPage: React.FC = () => {
     setSuccessMessage(null);
     setDraftError(null);
     createMutation.reset();
+    setEditingEventId(null);
     setEditingDraftId(event._id);
+    setSlugEditedManually(true);
+    reset({
+      title: event.title ?? '',
+      slug: event.slug ?? '',
+      summary: event.summary ?? '',
+      description: event.description ?? '',
+      categoryId: event.categoryId ?? '',
+      startDate: toLocalDateTimeInput(event.startDate),
+      endDate: toLocalDateTimeInput(event.endDate),
+      isOnline: Boolean(event.venue?.isOnline),
+      venueName: event.venue?.name ?? '',
+      venueAddress: event.venue?.address ?? '',
+      venueCity: event.venue?.city ?? '',
+      venueCountry: event.venue?.country ?? '',
+      streamUrl: event.venue?.streamUrl ?? '',
+    });
+    setShowCreateForm(true);
+  };
+
+  const handleEditEvent = (event: OrganizerEventItem): void => {
+    setSuccessMessage(null);
+    setDraftError(null);
+    createMutation.reset();
+    setEditingDraftId(null);
+    setEditingEventId(event._id);
     setSlugEditedManually(true);
     reset({
       title: event.title ?? '',
@@ -344,6 +399,7 @@ export const OrganizerEventsPage: React.FC = () => {
               setSuccessMessage(null);
               setDraftError(null);
               setEditingDraftId(null);
+              setEditingEventId(null);
               createMutation.reset();
               reset();
               setShowCreateForm((prev) => !prev);
@@ -378,10 +434,16 @@ export const OrganizerEventsPage: React.FC = () => {
       {showCreateForm && (
         <section className="glass-card rounded-2xl border border-slate-800 p-6">
           <h2 className="text-lg font-semibold text-white">
-            {editingDraftId ? 'Resume Draft Event' : 'Create New Event'}
+            {editingEventId
+              ? 'Edit Event'
+              : editingDraftId
+                ? 'Resume Draft Event'
+                : 'Create New Event'}
           </h2>
           <p className="mt-1 text-xs text-slate-400">
-            Save incomplete progress as a draft anytime, or complete all fields to create the event.
+            {editingEventId
+              ? 'Update permitted event fields. Changes are validated and logged for auditability.'
+              : 'Save incomplete progress as a draft anytime, or complete all fields to create the event.'}
           </p>
 
           <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-5" noValidate>
@@ -425,11 +487,12 @@ export const OrganizerEventsPage: React.FC = () => {
                 <input
                   id="event-slug"
                   type="text"
+                  disabled={Boolean(editingEventId)}
                   {...register('slug', {
                     onChange: () => setSlugEditedManually(true),
                   })}
                   placeholder="e.g. sunburn-arena-night"
-                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 {errors.slug && (
                   <p className="mt-1 text-xs text-rose-400">{errors.slug.message}</p>
@@ -643,28 +706,31 @@ export const OrganizerEventsPage: React.FC = () => {
                 onClick={() => {
                   setShowCreateForm(false);
                   setEditingDraftId(null);
+                  setEditingEventId(null);
                 }}
                 className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-300 hover:border-slate-500 hover:text-white"
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                disabled={saveDraftMutation.isPending || createMutation.isPending}
-                onClick={() => {
-                  setSuccessMessage(null);
-                  setDraftError(null);
-                  saveDraftMutation.mutate();
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-sm font-semibold text-indigo-200 hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saveDraftMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="h-4 w-4" aria-hidden="true" />
-                )}
-                {editingDraftId ? 'Update Draft' : 'Save Draft'}
-              </button>
+              {!editingEventId && (
+                <button
+                  type="button"
+                  disabled={saveDraftMutation.isPending || createMutation.isPending}
+                  onClick={() => {
+                    setSuccessMessage(null);
+                    setDraftError(null);
+                    saveDraftMutation.mutate();
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-4 py-2.5 text-sm font-semibold text-indigo-200 hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saveDraftMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Save className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {editingDraftId ? 'Update Draft' : 'Save Draft'}
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={createMutation.isPending || saveDraftMutation.isPending}
@@ -673,7 +739,13 @@ export const OrganizerEventsPage: React.FC = () => {
                 {createMutation.isPending && (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 )}
-                {createMutation.isPending ? 'Creating...' : 'Create Draft Event'}
+                {createMutation.isPending
+                  ? editingEventId
+                    ? 'Saving...'
+                    : 'Creating...'
+                  : editingEventId
+                    ? 'Save Changes'
+                    : 'Create Draft Event'}
               </button>
             </div>
           </form>
@@ -772,6 +844,16 @@ export const OrganizerEventsPage: React.FC = () => {
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Resume Draft
+                  </button>
+                )}
+                {event.status !== 'cancelled' && event.status !== 'completed' && (
+                  <button
+                    type="button"
+                    onClick={() => handleEditEvent(event)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-indigo-400"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    Edit Event
                   </button>
                 )}
                 <button
