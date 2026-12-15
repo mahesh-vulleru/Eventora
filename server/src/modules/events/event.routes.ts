@@ -376,6 +376,100 @@ interface PopulatedOrganizer {
   verificationStatus: 'pending' | 'verified' | 'rejected';
 }
 
+const seatingSectionSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  rows: z.coerce.number().int().min(1).max(50),
+  seatsPerRow: z.coerce.number().int().min(1).max(50),
+  ticketTypeId: z.string().optional(),
+  blockedSeats: z.array(z.string().trim().min(1)).default([]),
+});
+
+const updateSeatingSchema = z.object({
+  body: z.object({
+    hasAssignedSeating: z.boolean(),
+    sections: z.array(seatingSectionSchema).max(20).default([]),
+  }),
+});
+
+eventRouter.get(
+  '/:id/seating',
+  asyncHandler(async (req, res) => {
+    if (!Types.ObjectId.isValid(req.params.id)) {
+      throw new ApiError(400, 'Invalid event ID');
+    }
+    const event = await Event.findById(req.params.id).select('seatingConfig').lean();
+    if (!event) {
+      throw new ApiError(404, 'Event not found');
+    }
+    const config = event.seatingConfig ?? { hasAssignedSeating: false, sections: [] };
+    const totalSeats = config.sections.reduce(
+      (sum, section) => sum + section.rows * section.seatsPerRow,
+      0
+    );
+    const blockedCount = config.sections.reduce(
+      (sum, section) => sum + (section.blockedSeats?.length ?? 0),
+      0
+    );
+    sendResponse(res, 200, 'Seating configuration retrieved successfully', {
+      ...config,
+      totalSeats,
+      availableSeats: Math.max(0, totalSeats - blockedCount),
+    });
+  })
+);
+
+eventRouter.put(
+  '/:id/seating',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  validateRequest(updateSeatingSchema),
+  asyncHandler(async (req, res) => {
+    if (!Types.ObjectId.isValid(req.params.id)) {
+      throw new ApiError(400, 'Invalid event ID');
+    }
+    let filter: Record<string, unknown> = { _id: req.params.id };
+    if (req.user?.role !== 'admin') {
+      const userId = new Types.ObjectId(req.user!.userId);
+      const member = await OrganizerMember.findOne({ userId, status: 'active' })
+        .select('organizerId')
+        .lean();
+      const organizer = member
+        ? { _id: member.organizerId }
+        : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+      if (!organizer) {
+        throw new ApiError(403, 'Organizer profile required');
+      }
+      filter = { _id: req.params.id, organizerId: organizer._id };
+    }
+
+    const updated = await Event.findOneAndUpdate(
+      filter,
+      { $set: { seatingConfig: req.body } },
+      { new: true, runValidators: true }
+    )
+      .select('seatingConfig')
+      .lean();
+    if (!updated) {
+      throw new ApiError(404, 'Event not found or unauthorized');
+    }
+
+    const config = updated.seatingConfig ?? { hasAssignedSeating: false, sections: [] };
+    const totalSeats = config.sections.reduce(
+      (sum, section) => sum + section.rows * section.seatsPerRow,
+      0
+    );
+    const blockedCount = config.sections.reduce(
+      (sum, section) => sum + (section.blockedSeats?.length ?? 0),
+      0
+    );
+    sendResponse(res, 200, 'Seating configuration saved successfully', {
+      ...config,
+      totalSeats,
+      availableSeats: Math.max(0, totalSeats - blockedCount),
+    });
+  })
+);
+
 eventRouter.get(
   '/:slug',
   asyncHandler(async (req, res) => {

@@ -5,6 +5,7 @@ import {
   AlertCircle,
   CalendarDays,
   CheckCircle2,
+  Grid3X3,
   Loader2,
   MapPin,
   Pencil,
@@ -19,6 +20,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { EmptyState } from '@/components/common/EmptyState';
 import { TicketCategoriesSection } from '@/components/organizer/TicketCategoriesSection';
+import { SeatConfigurationSection } from '@/components/organizer/SeatConfigurationSection';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
 import type { ApiResponse } from '@/types';
@@ -141,6 +143,7 @@ export const OrganizerEventsPage: React.FC = () => {
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [expandedTicketsEventId, setExpandedTicketsEventId] = useState<string | null>(null);
+  const [expandedSeatingEventId, setExpandedSeatingEventId] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -783,10 +786,23 @@ export const OrganizerEventsPage: React.FC = () => {
                     ? 'Hide Ticket Categories'
                     : 'Manage Ticket Categories'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedSeatingEventId((prev) => (prev === event._id ? null : event._id))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-indigo-300 hover:border-indigo-400"
+                >
+                  <Grid3X3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {expandedSeatingEventId === event._id ? 'Hide Seat Map' : 'Seat Map'}
+                </button>
               </div>
 
               {expandedTicketsEventId === event._id && (
                 <TicketCategoriesSection eventId={event._id} eventTitle={event.title} />
+              )}
+              {expandedSeatingEventId === event._id && (
+                <SeatConfigurationSection eventId={event._id} eventTitle={event.title} />
               )}
             </article>
           ))}
