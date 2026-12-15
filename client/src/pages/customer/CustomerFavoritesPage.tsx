@@ -75,8 +75,12 @@ export const CustomerFavoritesPage: React.FC = () => {
     queryKey: ['favorites'],
     enabled: canFetch,
     queryFn: async () => {
-      const { data } = await apiClient.get<ApiResponse<FavoriteEventItem[]>>('/favorites');
-      return data.data ?? [];
+      const { data } = await apiClient.get<
+        ApiResponse<FavoriteEventItem[] | { favorites?: FavoriteEventItem[] }>
+      >('/favorites');
+      const payload = data.data;
+      if (Array.isArray(payload)) return payload;
+      return payload?.favorites ?? [];
     },
   });
 
@@ -103,7 +107,10 @@ export const CustomerFavoritesPage: React.FC = () => {
     },
   });
 
-  const allFavorites = useMemo(() => favoritesQuery.data ?? [], [favoritesQuery.data]);
+  const allFavorites = useMemo(
+    () => (Array.isArray(favoritesQuery.data) ? favoritesQuery.data : []),
+    [favoritesQuery.data]
+  );
 
   const stats = useMemo(() => {
     let upcoming = 0;
