@@ -9,12 +9,14 @@ import {
   MapPin,
   Plus,
   RefreshCw,
+  Ticket,
   Wifi,
   X,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { EmptyState } from '@/components/common/EmptyState';
+import { TicketCategoriesSection } from '@/components/organizer/TicketCategoriesSection';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
 import type { ApiResponse } from '@/types';
@@ -124,6 +126,7 @@ export const OrganizerEventsPage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [expandedTicketsEventId, setExpandedTicketsEventId] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -633,6 +636,25 @@ export const OrganizerEventsPage: React.FC = () => {
                   </p>
                 )}
               </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedTicketsEventId((prev) => (prev === event._id ? null : event._id))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-indigo-300 hover:border-indigo-400"
+                >
+                  <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+                  {expandedTicketsEventId === event._id
+                    ? 'Hide Ticket Categories'
+                    : 'Manage Ticket Categories'}
+                </button>
+              </div>
+
+              {expandedTicketsEventId === event._id && (
+                <TicketCategoriesSection eventId={event._id} eventTitle={event.title} />
+              )}
             </article>
           ))}
         </div>
