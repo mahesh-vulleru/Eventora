@@ -2,28 +2,20 @@
 
 @layer base {
   :root {
-    --bg-primary: #F5F0E6;
+    --bg-primary: #FAF6EE;
     --bg-surface: #FFFFFF;
-    --text-primary: #101010;
-    --text-muted: #5C554B;
-    --accent-gold: #C9A45C;
-    --border-gold: rgba(201, 164, 92, 0.28);
-  }
-
-  .dark {
-    --bg-primary: #101010;
-    --bg-surface: #1A1713;
-    --text-primary: #F5F0E6;
-    --text-muted: #B9B1A3;
-    --accent-gold: #C9A45C;
-    --border-gold: rgba(201, 164, 92, 0.22);
+    --text-primary: #1A1A1A;
+    --text-muted: #5E5A52;
+    --accent-forest: #1B3B2B;
+    --accent-navy: #13293D;
+    --accent-terracotta: #C26D4A;
+    --border-editorial: #E5DEC9;
   }
 
   body {
     background-color: var(--bg-primary);
     color: var(--text-primary);
     font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-    transition: background-color 0.25s ease, color 0.25s ease;
   }
 
   h1, h2, h3, .font-serif-luxury {
@@ -31,20 +23,8 @@
   }
 }
 
-.glass-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-gold);
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.25);
-}
-
-.dark .glass-card {
-  background: linear-gradient(145deg, rgba(41, 37, 31, 0.72), rgba(16, 16, 16, 0.92));
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-.gradient-text {
-  background: linear-gradient(135deg, #E5C88B 0%, #C9A45C 55%, #9B7835 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+.editorial-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E5DEC9;
+  box-shadow: 0 4px 20px -4px rgba(26, 26, 26, 0.06);
 }

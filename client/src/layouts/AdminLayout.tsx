@@ -28,6 +28,7 @@ export const AdminLayout: React.FC = () => {
       roleLabel="Administrator Dashboard"
       navItems={adminNav}
       profileSubtitle="Platform governance, payouts, moderation & system health"
+      variant="admin"
     />
   );
 };
