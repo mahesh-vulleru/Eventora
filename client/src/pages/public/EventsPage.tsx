@@ -1,6 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, CalendarSearch, ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
+import {
+  CalendarDays,
+  CalendarSearch,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Search,
+  X,
+} from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
 import { apiClient } from '@/services/api';
@@ -21,13 +29,29 @@ export const EventsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const pageParam = Number(searchParams.get('page') ?? '1');
   const page = Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1;
+  const searchQuery = searchParams.get('search') ?? '';
+  const venueQuery = searchParams.get('venue') ?? '';
+
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  const [venueInput, setVenueInput] = useState(venueQuery);
+
+  useEffect(() => {
+    setSearchInput(searchQuery);
+    setVenueInput(venueQuery);
+  }, [searchQuery, venueQuery]);
+
   const eventsQuery = useQuery({
-    queryKey: ['events', 'catalog', page],
+    queryKey: ['events', 'catalog', page, searchQuery, venueQuery],
     queryFn: async () => {
       const { data } = await apiClient.get<
         ApiResponse<EventCatalogItem[], EventCatalogMeta>
       >('/events', {
-        params: { page, limit: EVENTS_PER_PAGE },
+        params: {
+          page,
+          limit: EVENTS_PER_PAGE,
+          ...(searchQuery ? { search: searchQuery } : {}),
+          ...(venueQuery ? { venue: venueQuery } : {}),
+        },
       });
       if (!data.data) {
         throw new Error(data.message || 'The event catalog was not returned.');
@@ -38,6 +62,40 @@ export const EventsPage: React.FC = () => {
       return { events: data.data, ...data.meta };
     },
   });
+
+  const applySearch = (nextSearch: string, nextVenue: string): void => {
+    const nextParams = new URLSearchParams(searchParams);
+    const trimmedSearch = nextSearch.trim();
+    const trimmedVenue = nextVenue.trim();
+
+    if (trimmedSearch) {
+      nextParams.set('search', trimmedSearch);
+    } else {
+      nextParams.delete('search');
+    }
+
+    if (trimmedVenue) {
+      nextParams.set('venue', trimmedVenue);
+    } else {
+      nextParams.delete('venue');
+    }
+
+    nextParams.delete('page');
+    setSearchParams(nextParams);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent<HTMLFormElement>): void => {
+    e.preventDefault();
+    applySearch(searchInput, venueInput);
+  };
+
+  const handleClearSearch = (): void => {
+    setSearchInput('');
+    setVenueInput('');
+    applySearch('', '');
+  };
+
+  const hasActiveSearch = Boolean(searchQuery || venueQuery);
 
   const goToPage = (nextPage: number): void => {
     const nextParams = new URLSearchParams(searchParams);
@@ -51,11 +109,69 @@ export const EventsPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-12 sm:px-6 lg:px-8">
-      <header>
-        <h1 className="text-3xl font-bold text-white">Discover Events</h1>
-        <p className="mt-2 text-sm text-slate-400">
-          Browse published events and find your next experience.
-        </p>
+      <header className="space-y-5">
+        <div>
+          <h1 className="text-3xl font-bold text-white">Discover Events</h1>
+          <p className="mt-2 text-sm text-slate-400">
+            Browse published events and search by event name, city, or venue.
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSearchSubmit}
+          role="search"
+          aria-label="Search events"
+          className="glass-card grid gap-3 rounded-2xl p-4 sm:grid-cols-12"
+        >
+          <div className="relative sm:col-span-5">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search events by name..."
+              aria-label="Search events by name"
+              className="w-full rounded-xl border border-slate-700/80 bg-slate-900/70 py-2.5 pl-10 pr-3 text-sm text-white placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="relative sm:col-span-5">
+            <MapPin
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={venueInput}
+              onChange={(e) => setVenueInput(e.target.value)}
+              placeholder="Search by city or venue..."
+              aria-label="Search by city or venue"
+              className="w-full rounded-xl border border-slate-700/80 bg-slate-900/70 py-2.5 pl-10 pr-3 text-sm text-white placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex gap-2 sm:col-span-2">
+            <button
+              type="submit"
+              className="flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-400"
+            >
+              Search
+            </button>
+            {hasActiveSearch && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label="Clear search filters"
+                className="inline-flex items-center justify-center rounded-xl border border-slate-700 px-3 py-2.5 text-slate-300 hover:border-indigo-400 hover:text-white"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </form>
       </header>
 
       {eventsQuery.isPending ? (
@@ -87,10 +203,22 @@ export const EventsPage: React.FC = () => {
       ) : eventsQuery.data.events.length === 0 ? (
         <EmptyState
           icon={CalendarSearch}
-          title="No events on this page"
-          description="There are no published events to display here right now."
+          title={hasActiveSearch ? 'No matching events found' : 'No events on this page'}
+          description={
+            hasActiveSearch
+              ? 'Try adjusting your event name, city, or venue search terms.'
+              : 'There are no published events to display here right now.'
+          }
           action={
-            eventsQuery.data.totalPages > 0 && page > eventsQuery.data.totalPages ? (
+            hasActiveSearch ? (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400"
+              >
+                Clear search
+              </button>
+            ) : eventsQuery.data.totalPages > 0 && page > eventsQuery.data.totalPages ? (
               <button
                 type="button"
                 onClick={() => goToPage(eventsQuery.data.totalPages)}
