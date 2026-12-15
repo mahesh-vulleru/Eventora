@@ -13,6 +13,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { CustomerWelcomeCard } from '@/components/customer/CustomerWelcomeCard';
 import { FeaturedEventsSection } from '@/components/customer/FeaturedEventsSection';
+import { RecommendedEventsSection } from '@/components/customer/RecommendedEventsSection';
 import { UpcomingEventsSection } from '@/components/customer/UpcomingEventsSection';
 import { EVENT_IMAGES } from '@/config/eventImages';
 
@@ -103,6 +104,8 @@ export const CustomerOverviewPage: React.FC = () => {
       </section>
 
       <FeaturedEventsSection />
+
+      <RecommendedEventsSection />
 
       <UpcomingEventsSection />
     </motion.div>
