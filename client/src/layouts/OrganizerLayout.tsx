@@ -24,6 +24,7 @@ export const OrganizerLayout: React.FC = () => {
       roleLabel="Organizer Dashboard"
       navItems={organizerNav}
       profileSubtitle="Manage events, ticket inventory & live check-ins"
+      variant="organizer"
     />
   );
 };
