@@ -12,10 +12,14 @@ import { Event } from './event.model';
 
 export const eventRouter = Router();
 
+const escapeRegex = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const listEventsQuerySchema = z.object({
   search: z.string().trim().optional(),
   category: z.string().optional(),
   city: z.string().trim().optional(),
+  venue: z.string().trim().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(50),
 });
@@ -59,11 +63,33 @@ eventRouter.get(
       );
     }
 
-    const { search, category, city, page, limit } = parsedQuery.data;
-    const filter: Record<string, unknown> = { status: 'published' };
-    if (typeof category === 'string' && category) filter.categoryId = category;
-    if (typeof city === 'string' && city) filter['venue.city'] = new RegExp(city, 'i');
-    if (search) filter.$text = { $search: search };
+    const { search, category, city, venue, page, limit } = parsedQuery.data;
+    const andConditions: Record<string, unknown>[] = [{ status: 'published' }];
+
+    if (typeof category === 'string' && category) {
+      andConditions.push({ categoryId: category });
+    }
+    if (city) {
+      andConditions.push({ 'venue.city': new RegExp(escapeRegex(city), 'i') });
+    }
+    if (venue) {
+      const venueRegex = new RegExp(escapeRegex(venue), 'i');
+      andConditions.push({
+        $or: [
+          { 'venue.name': venueRegex },
+          { 'venue.city': venueRegex },
+          { 'venue.address': venueRegex },
+        ],
+      });
+    }
+    if (search) {
+      const searchRegex = new RegExp(escapeRegex(search), 'i');
+      andConditions.push({
+        $or: [{ title: searchRegex }, { summary: searchRegex }, { tags: searchRegex }],
+      });
+    }
+
+    const filter = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
 
     const [events, total] = await Promise.all([
       Event.find(filter)
