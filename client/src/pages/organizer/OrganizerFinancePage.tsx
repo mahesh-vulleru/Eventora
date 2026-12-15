@@ -75,6 +75,7 @@ export const OrganizerFinancePage: React.FC = () => {
   const queryClient = useQueryClient();
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [payoutAccountInput, setPayoutAccountInput] = useState('');
   const [isExporting, setIsExporting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
@@ -118,6 +119,24 @@ export const OrganizerFinancePage: React.FC = () => {
         queryClient.invalidateQueries({ queryKey: ['organizer-payouts'] }),
         queryClient.invalidateQueries({ queryKey: ['organizer-stats'] }),
       ]);
+    },
+    onError: (err: Error) => {
+      setFeedback({ type: 'error', message: err.message });
+    },
+  });
+
+  const savePayoutAccountMutation = useMutation({
+    mutationFn: async () => {
+      const trimmed = payoutAccountInput.trim();
+      if (trimmed.length < 4) {
+        throw new Error('Payout account ID must be at least 4 characters.');
+      }
+      await apiClient.put('/organizer/profile', { payoutAccountId: trimmed });
+    },
+    onSuccess: async () => {
+      setPayoutAccountInput('');
+      setFeedback({ type: 'success', message: 'Payout settlement account updated.' });
+      await queryClient.invalidateQueries({ queryKey: ['organizer-payouts'] });
     },
     onError: (err: Error) => {
       setFeedback({ type: 'error', message: err.message });
@@ -236,10 +255,42 @@ export const OrganizerFinancePage: React.FC = () => {
                   Provider: {payoutsQuery.data.providerStatus.replace('_', ' ')}
                   {payoutsQuery.data.payoutAccountId
                     ? ` • Account ${payoutsQuery.data.payoutAccountId}`
-                    : ''}
+                    : ' • Account not linked'}
                 </span>
               )}
             </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setFeedback(null);
+                savePayoutAccountMutation.mutate();
+              }}
+              className="flex flex-col gap-2 sm:flex-row"
+            >
+              <input
+                type="text"
+                value={payoutAccountInput}
+                onChange={(e) => setPayoutAccountInput(e.target.value)}
+                placeholder={
+                  payoutsQuery.data?.payoutAccountId
+                    ? `Current: ${payoutsQuery.data.payoutAccountId} (enter new ID to update)`
+                    : 'Link Razorpay Route / Payout Account ID (e.g. acc_...)'
+                }
+                aria-label="Payout Account ID"
+                className="flex-1 rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2 text-xs text-white placeholder:text-slate-400"
+              />
+              <button
+                type="submit"
+                disabled={savePayoutAccountMutation.isPending}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-4 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
+              >
+                {savePayoutAccountMutation.isPending && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                )}
+                Save Payout Account
+              </button>
+            </form>
 
             {payoutsQuery.isPending ? (
               <div className="h-24 animate-pulse rounded-xl bg-slate-900/50" />
