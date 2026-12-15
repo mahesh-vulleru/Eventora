@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  Ban,
   CalendarDays,
   CheckCircle2,
   Grid3X3,
@@ -146,6 +147,9 @@ export const OrganizerEventsPage: React.FC = () => {
   const [draftError, setDraftError] = useState<string | null>(null);
   const [expandedTicketsEventId, setExpandedTicketsEventId] = useState<string | null>(null);
   const [expandedSeatingEventId, setExpandedSeatingEventId] = useState<string | null>(null);
+  const [cancellingEventId, setCancellingEventId] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -403,6 +407,39 @@ export const OrganizerEventsPage: React.FC = () => {
     },
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: async ({ eventId, reason }: { eventId: string; reason?: string }) => {
+      const { data } = await apiClient.post<
+        ApiResponse<{
+          event: OrganizerEventItem;
+          affectedBookings: number;
+          refundsInitiated: number;
+          notificationsSent: number;
+        }>
+      >(`/events/${encodeURIComponent(eventId)}/cancel`, reason ? { reason } : {});
+      if (!data.data) {
+        throw new Error(data.message || 'Unable to cancel event.');
+      }
+      return data.data;
+    },
+    onSuccess: async (result) => {
+      setCancelError(null);
+      setCancellingEventId(null);
+      setCancelReason('');
+      setSuccessMessage(
+        `Cancelled "${result.event.title}". Bookings affected: ${result.affectedBookings}, refunds queued: ${result.refundsInitiated}, customers notified: ${result.notificationsSent}.`
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['organizer-events', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['organizer-stats'] }),
+      ]);
+    },
+    onError: (err: Error) => {
+      setSuccessMessage(null);
+      setCancelError(err.message);
+    },
+  });
+
   const onSubmit = (values: CreateEventFormValues): void => {
     setSuccessMessage(null);
     setDraftError(null);
@@ -454,6 +491,16 @@ export const OrganizerEventsPage: React.FC = () => {
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{successMessage}</span>
+        </div>
+      )}
+
+      {cancelError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{cancelError}</span>
         </div>
       )}
 
@@ -940,7 +987,66 @@ export const OrganizerEventsPage: React.FC = () => {
                   <Grid3X3 className="h-3.5 w-3.5" aria-hidden="true" />
                   {expandedSeatingEventId === event._id ? 'Hide Seat Map' : 'Seat Map'}
                 </button>
+                {event.status !== 'cancelled' && event.status !== 'completed' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelError(null);
+                      setCancelReason('');
+                      setCancellingEventId((prev) => (prev === event._id ? null : event._id));
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+                  >
+                    <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                    Cancel Event
+                  </button>
+                )}
               </div>
+
+              {cancellingEventId === event._id && (
+                <div className="space-y-2.5 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
+                  <p className="font-medium text-rose-200">
+                    Cancel &ldquo;{event.title}&rdquo;? Active bookings will be cancelled, customers notified, and refunds queued.
+                  </p>
+                  <input
+                    type="text"
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder="Optional cancellation reason (min 5 chars)"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-white placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCancellingEventId(null)}
+                      className="rounded-lg border border-slate-700 px-3 py-1 text-slate-300 hover:text-white"
+                    >
+                      Keep Event
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cancelMutation.isPending}
+                      onClick={() => {
+                        const trimmed = cancelReason.trim();
+                        if (trimmed && trimmed.length < 5) {
+                          setCancelError('Cancellation reason must be at least 5 characters.');
+                          return;
+                        }
+                        cancelMutation.mutate({
+                          eventId: event._id,
+                          ...(trimmed ? { reason: trimmed } : {}),
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                    >
+                      {cancelMutation.isPending && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      )}
+                      Confirm Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {expandedTicketsEventId === event._id && (
                 <TicketCategoriesSection eventId={event._id} eventTitle={event.title} />
