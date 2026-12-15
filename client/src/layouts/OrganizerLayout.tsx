@@ -5,7 +5,9 @@ import {
   ClipboardList,
   LayoutDashboard,
   QrCode,
+  UserCog,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { DashboardShell, type NavItem } from '@/components/shared/DashboardShell';
 
@@ -16,6 +18,8 @@ const organizerNav: NavItem[] = [
   { label: 'Attendees', to: '/organizer/attendees', icon: Users },
   { label: 'Analytics', to: '/organizer/analytics', icon: BarChart3 },
   { label: 'QR Check-In', to: '/organizer/check-in', icon: QrCode },
+  { label: 'Finance', to: '/organizer/finance', icon: Wallet },
+  { label: 'Team', to: '/organizer/team', icon: UserCog },
 ];
 
 export const OrganizerLayout: React.FC = () => {
