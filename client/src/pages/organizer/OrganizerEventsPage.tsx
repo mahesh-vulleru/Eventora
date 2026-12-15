@@ -25,6 +25,11 @@ import { z } from 'zod';
 import { EmptyState } from '@/components/common/EmptyState';
 import { TicketCategoriesSection } from '@/components/organizer/TicketCategoriesSection';
 import { SeatConfigurationSection } from '@/components/organizer/SeatConfigurationSection';
+import { EventImageUploadSection } from '@/components/organizer/EventImageUploadSection';
+import {
+  EventLocationSection,
+  type EventLocationValue,
+} from '@/components/organizer/EventLocationSection';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
 import type { ApiResponse } from '@/types';
@@ -44,6 +49,8 @@ interface OrganizerEventItem {
   description?: string;
   startDate?: string;
   endDate?: string;
+  bannerUrl?: string;
+  galleryUrls?: string[];
   status: 'draft' | 'published' | 'cancelled' | 'completed';
   approvalStatus: 'pending' | 'approved' | 'rejected';
   venue?: {
@@ -53,6 +60,7 @@ interface OrganizerEventItem {
     country: string;
     isOnline: boolean;
     streamUrl?: string;
+    coordinates?: { lat?: number; lng?: number };
   };
 }
 
@@ -156,6 +164,10 @@ export const OrganizerEventsPage: React.FC = () => {
   const [deleteDraftError, setDeleteDraftError] = useState<string | null>(null);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
+  const [bannerUrl, setBannerUrl] = useState('');
+  const [galleryUrls, setGalleryUrls] = useState<string[]>([]);
+  const [coordLat, setCoordLat] = useState('');
+  const [coordLng, setCoordLng] = useState('');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
 
@@ -213,9 +225,39 @@ export const OrganizerEventsPage: React.FC = () => {
   });
 
   const isOnline = watch('isOnline');
+  const locationValue: EventLocationValue = {
+    name: watch('venueName') ?? '',
+    address: watch('venueAddress') ?? '',
+    city: watch('venueCity') ?? '',
+    country: watch('venueCountry') ?? '',
+    isOnline: Boolean(isOnline),
+    streamUrl: watch('streamUrl') ?? '',
+    lat: coordLat,
+    lng: coordLng,
+  };
+
+  const handleLocationChange = (next: EventLocationValue): void => {
+    setValue('venueName', next.name, { shouldValidate: true });
+    setValue('venueAddress', next.address);
+    setValue('venueCity', next.city);
+    setValue('venueCountry', next.country);
+    setValue('isOnline', next.isOnline);
+    setValue('streamUrl', next.streamUrl);
+    setCoordLat(next.lat);
+    setCoordLng(next.lng);
+  };
+
+  const buildCoordinatesPayload = () => {
+    if (isOnline || coordLat.trim() === '' || coordLng.trim() === '') return undefined;
+    const lat = Number(coordLat);
+    const lng = Number(coordLng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
+    return { lat, lng };
+  };
 
   const createMutation = useMutation({
     mutationFn: async (values: CreateEventFormValues) => {
+      const coordinates = buildCoordinatesPayload();
       const venuePayload = {
         name: values.venueName,
         address: values.venueAddress || '',
@@ -223,6 +265,7 @@ export const OrganizerEventsPage: React.FC = () => {
         country: values.venueCountry || '',
         isOnline: values.isOnline,
         ...(values.isOnline && values.streamUrl ? { streamUrl: values.streamUrl } : {}),
+        ...(coordinates ? { coordinates } : {}),
       };
 
       if (editingEventId) {
@@ -231,6 +274,8 @@ export const OrganizerEventsPage: React.FC = () => {
           summary: values.summary,
           description: values.description,
           categoryId: values.categoryId,
+          ...(bannerUrl ? { bannerUrl } : {}),
+          galleryUrls,
           startDate: new Date(values.startDate).toISOString(),
           endDate: new Date(values.endDate).toISOString(),
           venue: venuePayload,
@@ -251,6 +296,8 @@ export const OrganizerEventsPage: React.FC = () => {
         summary: values.summary,
         description: values.description,
         categoryId: values.categoryId,
+        ...(bannerUrl ? { bannerUrl } : {}),
+        galleryUrls,
         startDate: new Date(values.startDate).toISOString(),
         endDate: new Date(values.endDate).toISOString(),
         venue: venuePayload,
@@ -272,6 +319,10 @@ export const OrganizerEventsPage: React.FC = () => {
       setEditingEventId(null);
       setEditingDraftId(null);
       setSlugEditedManually(false);
+      setBannerUrl('');
+      setGalleryUrls([]);
+      setCoordLat('');
+      setCoordLng('');
       reset();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['organizer-events', user?.id] }),
@@ -297,6 +348,8 @@ export const OrganizerEventsPage: React.FC = () => {
         ...(values.summary.trim() ? { summary: values.summary.trim() } : {}),
         ...(values.description.trim() ? { description: values.description.trim() } : {}),
         ...(values.categoryId ? { categoryId: values.categoryId } : {}),
+        ...(bannerUrl ? { bannerUrl } : {}),
+        galleryUrls,
         ...(values.startDate ? { startDate: new Date(values.startDate).toISOString() } : {}),
         ...(values.endDate ? { endDate: new Date(values.endDate).toISOString() } : {}),
         venue: {
@@ -327,6 +380,10 @@ export const OrganizerEventsPage: React.FC = () => {
       setEditingDraftId(saved._id);
       setShowCreateForm(false);
       setSlugEditedManually(false);
+      setBannerUrl('');
+      setGalleryUrls([]);
+      setCoordLat('');
+      setCoordLng('');
       reset();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['organizer-events', user?.id] }),
@@ -345,6 +402,14 @@ export const OrganizerEventsPage: React.FC = () => {
     setEditingEventId(null);
     setEditingDraftId(event._id);
     setSlugEditedManually(true);
+    setBannerUrl(event.bannerUrl ?? '');
+    setGalleryUrls(event.galleryUrls ?? []);
+    setCoordLat(
+      event.venue?.coordinates?.lat !== undefined ? String(event.venue.coordinates.lat) : ''
+    );
+    setCoordLng(
+      event.venue?.coordinates?.lng !== undefined ? String(event.venue.coordinates.lng) : ''
+    );
     reset({
       title: event.title ?? '',
       slug: event.slug ?? '',
@@ -370,6 +435,14 @@ export const OrganizerEventsPage: React.FC = () => {
     setEditingDraftId(null);
     setEditingEventId(event._id);
     setSlugEditedManually(true);
+    setBannerUrl(event.bannerUrl ?? '');
+    setGalleryUrls(event.galleryUrls ?? []);
+    setCoordLat(
+      event.venue?.coordinates?.lat !== undefined ? String(event.venue.coordinates.lat) : ''
+    );
+    setCoordLng(
+      event.venue?.coordinates?.lng !== undefined ? String(event.venue.coordinates.lng) : ''
+    );
     reset({
       title: event.title ?? '',
       slug: event.slug ?? '',
@@ -736,109 +809,21 @@ export const OrganizerEventsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/40 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-white">Venue Details</span>
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-                  <input
-                    type="checkbox"
-                    {...register('isOnline')}
-                    className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-indigo-500"
-                  />
-                  Online event
-                </label>
-              </div>
+            <EventImageUploadSection
+              bannerUrl={bannerUrl}
+              galleryUrls={galleryUrls}
+              onBannerChange={setBannerUrl}
+              onGalleryChange={setGalleryUrls}
+            />
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="venue-name" className="block text-xs font-medium text-slate-300">
-                    {isOnline ? 'Platform Name *' : 'Venue Name *'}
-                  </label>
-                  <input
-                    id="venue-name"
-                    type="text"
-                    {...register('venueName')}
-                    placeholder={isOnline ? 'e.g. Zoom Live / YouTube' : 'e.g. Palace Grounds'}
-                    className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                  />
-                  {errors.venueName && (
-                    <p className="mt-1 text-xs text-rose-400">{errors.venueName.message}</p>
-                  )}
-                </div>
-
-                {isOnline ? (
-                  <div>
-                    <label
-                      htmlFor="stream-url"
-                      className="block text-xs font-medium text-slate-300"
-                    >
-                      Stream URL (optional)
-                    </label>
-                    <input
-                      id="stream-url"
-                      type="url"
-                      {...register('streamUrl')}
-                      placeholder="https://stream.example.com/live"
-                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                    />
-                    {errors.streamUrl && (
-                      <p className="mt-1 text-xs text-rose-400">{errors.streamUrl.message}</p>
-                    )}
-                  </div>
-                ) : (
-                  <div>
-                    <label
-                      htmlFor="venue-address"
-                      className="block text-xs font-medium text-slate-300"
-                    >
-                      Street Address
-                    </label>
-                    <input
-                      id="venue-address"
-                      type="text"
-                      {...register('venueAddress')}
-                      placeholder="e.g. Jayamahal Main Rd"
-                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {!isOnline && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="venue-city"
-                      className="block text-xs font-medium text-slate-300"
-                    >
-                      City
-                    </label>
-                    <input
-                      id="venue-city"
-                      type="text"
-                      {...register('venueCity')}
-                      placeholder="e.g. Bengaluru"
-                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="venue-country"
-                      className="block text-xs font-medium text-slate-300"
-                    >
-                      Country
-                    </label>
-                    <input
-                      id="venue-country"
-                      type="text"
-                      {...register('venueCountry')}
-                      placeholder="e.g. India"
-                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+            <EventLocationSection
+              value={locationValue}
+              onChange={handleLocationChange}
+              errors={{
+                name: errors.venueName?.message,
+                streamUrl: errors.streamUrl?.message,
+              }}
+            />
 
             <div className="flex flex-wrap justify-end gap-3">
               <button
