@@ -8,6 +8,7 @@ import { PublicLayout } from '@/layouts/PublicLayout';
 import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
 import { AdminCustomersPage } from '@/pages/admin/AdminCustomersPage';
 import { CustomerOverviewPage } from '@/pages/customer/CustomerOverviewPage';
+import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
 import { MyTicketsPage } from '@/pages/customer/MyTicketsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
