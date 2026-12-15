@@ -1,7 +1,6 @@
 import React from 'react';
 import { CalendarDays, Plus, QrCode } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
 import { TotalEventsCard } from '@/components/organizer/TotalEventsCard';
 import { PublishedEventsCard } from '@/components/organizer/PublishedEventsCard';
@@ -16,6 +15,7 @@ import { EventPerformanceCard } from '@/components/organizer/EventPerformanceCar
 import { UpcomingEventsCard } from '@/components/organizer/UpcomingEventsCard';
 import { RecentRegistrationsCard } from '@/components/organizer/RecentRegistrationsCard';
 import { CheckInsTodayCard } from '@/components/organizer/CheckInsTodayCard';
+import { LiveCheckInFeedCard } from '@/components/organizer/LiveCheckInFeedCard';
 import { useAuth } from '@/contexts/AuthContext';
 
 export const OrganizerOverviewPage: React.FC = () => {
@@ -74,25 +74,13 @@ export const OrganizerOverviewPage: React.FC = () => {
             <StatCard label="Check-Ins Today" value="—" hint="Sign in as organizer" icon={QrCode} />
           </>
         )}
-        <StatCard label="Active Events" value="—" hint="Connects to /api/v1/organizer/events" icon={CalendarDays} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <RevenueChartCard />
         <TicketSalesChartCard />
         <EventPerformanceCard />
-        <IntegrationReadyCard
-          title="Event Performance & Sales"
-          description="Real-time ticket tier velocity and revenue breakdown powered by Recharts."
-          endpoint="GET /api/v1/organizer/analytics/summary"
-          owner="Member 2 (Organizer)"
-        />
-        <IntegrationReadyCard
-          title="Live QR Check-In Feed"
-          description="Socket.IO powered gate scanner feed for attendee check-ins."
-          endpoint="WS /organizer/checkin & POST /api/v1/checkin/scan"
-          owner="Member 2 (Organizer)"
-        />
+        <LiveCheckInFeedCard />
       </div>
     </div>
   );
