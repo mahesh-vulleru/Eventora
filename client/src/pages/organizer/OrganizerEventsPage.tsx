@@ -6,6 +6,7 @@ import {
   Ban,
   CalendarDays,
   CheckCircle2,
+  Copy,
   Grid3X3,
   Loader2,
   MapPin,
@@ -150,6 +151,7 @@ export const OrganizerEventsPage: React.FC = () => {
   const [cancellingEventId, setCancellingEventId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -440,6 +442,32 @@ export const OrganizerEventsPage: React.FC = () => {
     },
   });
 
+  const duplicateMutation = useMutation({
+    mutationFn: async (eventId: string) => {
+      const { data } = await apiClient.post<
+        ApiResponse<{ event: OrganizerEventItem; copiedTicketCategories: number }>
+      >(`/events/${encodeURIComponent(eventId)}/duplicate`);
+      if (!data.data) {
+        throw new Error(data.message || 'Unable to duplicate event.');
+      }
+      return data.data;
+    },
+    onSuccess: async (result) => {
+      setDuplicateError(null);
+      setSuccessMessage(
+        `Duplicated "${result.event.title}" as a draft (${result.copiedTicketCategories} ticket category settings copied).`
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['organizer-events', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['organizer-stats'] }),
+      ]);
+    },
+    onError: (err: Error) => {
+      setSuccessMessage(null);
+      setDuplicateError(err.message);
+    },
+  });
+
   const onSubmit = (values: CreateEventFormValues): void => {
     setSuccessMessage(null);
     setDraftError(null);
@@ -494,13 +522,13 @@ export const OrganizerEventsPage: React.FC = () => {
         </div>
       )}
 
-      {cancelError && (
+      {(cancelError || duplicateError) && (
         <div
           role="alert"
           className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{cancelError}</span>
+          <span>{duplicateError ?? cancelError}</span>
         </div>
       )}
 
@@ -986,6 +1014,23 @@ export const OrganizerEventsPage: React.FC = () => {
                 >
                   <Grid3X3 className="h-3.5 w-3.5" aria-hidden="true" />
                   {expandedSeatingEventId === event._id ? 'Hide Seat Map' : 'Seat Map'}
+                </button>
+                <button
+                  type="button"
+                  disabled={duplicateMutation.isPending && duplicateMutation.variables === event._id}
+                  onClick={() => {
+                    setDuplicateError(null);
+                    setSuccessMessage(null);
+                    duplicateMutation.mutate(event._id);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-indigo-400 disabled:opacity-50"
+                >
+                  {duplicateMutation.isPending && duplicateMutation.variables === event._id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Duplicate
                 </button>
                 {event.status !== 'cancelled' && event.status !== 'completed' && (
                   <button

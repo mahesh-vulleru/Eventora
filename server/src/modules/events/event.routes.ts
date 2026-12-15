@@ -689,6 +689,103 @@ eventRouter.delete(
   cancelEventHandler
 );
 
+eventRouter.post(
+  '/:id/duplicate',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  asyncHandler(async (req, res) => {
+    if (!Types.ObjectId.isValid(req.params.id)) {
+      throw new ApiError(400, 'Invalid event ID');
+    }
+
+    let filter: Record<string, unknown> = { _id: req.params.id };
+    if (req.user?.role !== 'admin') {
+      const userId = new Types.ObjectId(req.user!.userId);
+      const member = await OrganizerMember.findOne({ userId, status: 'active' })
+        .select('organizerId')
+        .lean();
+      const organizer = member
+        ? { _id: member.organizerId }
+        : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+      if (!organizer) {
+        throw new ApiError(403, 'Organizer profile required to duplicate events');
+      }
+      filter = { _id: req.params.id, organizerId: organizer._id };
+    }
+
+    const source = await Event.findOne(filter).lean();
+    if (!source) {
+      throw new ApiError(404, 'Event not found or unauthorized');
+    }
+
+    const baseSlug = `${source.slug}-copy`;
+    let candidateSlug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`;
+    if (await Event.exists({ slug: candidateSlug })) {
+      candidateSlug = `${baseSlug}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    const duplicated = await Event.create({
+      organizerId: source.organizerId,
+      categoryId: source.categoryId,
+      title: `${source.title} (Copy)`,
+      slug: candidateSlug,
+      summary: source.summary,
+      description: source.description,
+      termsAndConditions: source.termsAndConditions,
+      bannerUrl: source.bannerUrl,
+      galleryUrls: source.galleryUrls ?? [],
+      venue: source.venue,
+      startDate: source.startDate,
+      endDate: source.endDate,
+      schedule: source.schedule ?? [],
+      seatingConfig: source.seatingConfig,
+      tags: source.tags ?? [],
+      status: 'draft',
+      approvalStatus: 'pending',
+      isFeatured: false,
+    });
+
+    const sourceTickets = await TicketType.find({ eventId: source._id }).lean();
+    let copiedTicketCategories = 0;
+    if (sourceTickets.length > 0) {
+      await TicketType.insertMany(
+        sourceTickets.map((t) => ({
+          eventId: duplicated._id,
+          name: t.name,
+          description: t.description,
+          price: t.price,
+          currency: t.currency,
+          quantityTotal: t.quantityTotal,
+          quantitySold: 0,
+          maxPerOrder: t.maxPerOrder,
+          salesStartAt: t.salesStartAt,
+          salesEndAt: t.salesEndAt,
+          isActive: t.isActive,
+        }))
+      );
+      copiedTicketCategories = sourceTickets.length;
+    }
+
+    await AuditLog.create({
+      actorId: req.user?.userId ? new Types.ObjectId(req.user.userId) : undefined,
+      action: 'event.duplicated',
+      entityType: 'Event',
+      entityId: duplicated._id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: {
+        sourceEventId: source._id.toString(),
+        copiedTicketCategories,
+      },
+    });
+
+    sendResponse(res, 201, 'Event duplicated as draft successfully', {
+      event: duplicated,
+      copiedTicketCategories,
+    });
+  })
+);
+
 interface PopulatedOrganizer {
   _id: { toString(): string };
   organizationName: string;
