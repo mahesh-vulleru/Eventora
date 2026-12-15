@@ -7,6 +7,19 @@ export interface EventScheduleItem {
   description?: string;
 }
 
+export interface EventSeatingSection {
+  name: string;
+  rows: number;
+  seatsPerRow: number;
+  ticketTypeId?: Types.ObjectId;
+  blockedSeats: string[];
+}
+
+export interface EventSeatingConfig {
+  hasAssignedSeating: boolean;
+  sections: EventSeatingSection[];
+}
+
 export type EventApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export interface IEvent extends Document {
@@ -34,6 +47,7 @@ export interface IEvent extends Document {
   startDate: Date;
   endDate: Date;
   schedule: EventScheduleItem[];
+  seatingConfig?: EventSeatingConfig;
   status: 'draft' | 'published' | 'cancelled' | 'completed';
   approvalStatus: EventApprovalStatus;
   isFeatured: boolean;
@@ -75,6 +89,21 @@ const eventSchema = new Schema<IEvent>(
     startDate: { type: Date, required: true, index: true },
     endDate: { type: Date, required: true },
     schedule: { type: [eventScheduleSchema], default: [] },
+    seatingConfig: {
+      hasAssignedSeating: { type: Boolean, default: false },
+      sections: {
+        type: [
+          {
+            name: { type: String, required: true, trim: true },
+            rows: { type: Number, required: true, min: 1, max: 50 },
+            seatsPerRow: { type: Number, required: true, min: 1, max: 50 },
+            ticketTypeId: { type: Schema.Types.ObjectId, ref: 'TicketType' },
+            blockedSeats: { type: [{ type: String, trim: true }], default: [] },
+          },
+        ],
+        default: [],
+      },
+    },
     status: {
       type: String,
       enum: ['draft', 'published', 'cancelled', 'completed'],
