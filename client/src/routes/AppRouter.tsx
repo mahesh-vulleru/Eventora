@@ -12,6 +12,7 @@ import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
 import { OrganizerEventsPage } from '@/pages/organizer/OrganizerEventsPage';
+import { OrganizerBookingsPage } from '@/pages/organizer/OrganizerBookingsPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
 import { EventDetailPage } from '@/pages/public/EventDetailPage';
 import { EventsPage } from '@/pages/public/EventsPage';
@@ -67,17 +68,7 @@ export const AppRouter: React.FC = () => {
           <Route path="/organizer" element={<OrganizerLayout />}>
             <Route index element={<OrganizerOverviewPage />} />
             <Route path="events" element={<OrganizerEventsPage />} />
-            <Route
-              path="bookings"
-              element={
-                <SectionPlaceholder
-                  title="Event Bookings"
-                  subtitle="Track customer orders and refund requests."
-                  endpoint="GET /api/v1/organizer/bookings"
-                  owner="Member 2 (Organizer)"
-                />
-              }
-            />
+            <Route path="bookings" element={<OrganizerBookingsPage />} />
             <Route
               path="attendees"
               element={
