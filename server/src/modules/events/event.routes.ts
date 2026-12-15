@@ -9,9 +9,14 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { sendResponse } from '../../utils/ApiResponse';
 import { Types } from 'mongoose';
 import { AuditLog } from '../auth/auditLog.model';
+import { Booking } from '../bookings/booking.model';
+import { Notification } from '../notifications/notification.model';
 import { Organizer } from '../organizers/organizer.model';
 import { OrganizerMember } from '../organizers/organizerMember.model';
+import { Payment } from '../payments/payment.model';
+import { Refund } from '../payments/refund.model';
 import { InventoryHold } from '../tickets/inventoryHold.model';
+import { Ticket } from '../tickets/ticket.model';
 import { TicketType } from '../tickets/ticketType.model';
 import { Event } from './event.model';
 
@@ -522,28 +527,166 @@ eventRouter.post(
   })
 );
 
+const cancelEventSchema = z.object({
+  body: z
+    .object({
+      reason: z.string().trim().min(5).max(500).optional(),
+    })
+    .optional(),
+});
+
+const cancelEventHandler = asyncHandler(async (req, res) => {
+  if (!Types.ObjectId.isValid(req.params.id)) {
+    throw new ApiError(400, 'Invalid event ID');
+  }
+
+  let filter: Record<string, unknown> = { _id: req.params.id };
+  if (req.user?.role !== 'admin') {
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+    if (!organizer) {
+      throw new ApiError(403, 'Organizer profile required to cancel events');
+    }
+    filter = { _id: req.params.id, organizerId: organizer._id };
+  }
+
+  const event = await Event.findOne(filter);
+  if (!event) {
+    throw new ApiError(404, 'Event not found or unauthorized');
+  }
+  if (event.status === 'cancelled') {
+    throw new ApiError(409, 'Event is already cancelled');
+  }
+  if (event.status === 'completed') {
+    throw new ApiError(409, 'Completed events cannot be cancelled');
+  }
+
+  const cancellationReason =
+    (req.body as { reason?: string } | undefined)?.reason ||
+    'Cancelled by event organizer';
+
+  event.status = 'cancelled';
+  await event.save();
+
+  const activeBookings = await Booking.find({
+    eventId: event._id,
+    status: { $in: ['pending', 'confirmed'] },
+  });
+
+  const bookingIds = activeBookings.map((b) => b._id);
+  const ticketQtyByType = new Map<string, number>();
+  const affectedUserIds = new Set<string>();
+
+  for (const booking of activeBookings) {
+    booking.status = 'cancelled';
+    affectedUserIds.add(booking.userId.toString());
+    for (const item of booking.items) {
+      const key = item.ticketTypeId.toString();
+      ticketQtyByType.set(key, (ticketQtyByType.get(key) ?? 0) + item.quantity);
+    }
+  }
+
+  if (activeBookings.length > 0) {
+    await Promise.all([
+      ...activeBookings.map((b) => b.save()),
+      Ticket.updateMany(
+        { bookingId: { $in: bookingIds }, status: 'valid' },
+        { $set: { status: 'cancelled' } }
+      ),
+      ...Array.from(ticketQtyByType.entries()).map(([ticketTypeId, qty]) =>
+        TicketType.findByIdAndUpdate(ticketTypeId, { $inc: { quantitySold: -qty } })
+      ),
+    ]);
+  }
+
+  let refundsInitiated = 0;
+  if (bookingIds.length > 0) {
+    const capturedPayments = await Payment.find({
+      bookingId: { $in: bookingIds },
+      status: { $in: ['captured', 'authorized'] },
+    }).lean();
+
+    if (capturedPayments.length > 0) {
+      const existingRefunds = await Refund.find({
+        paymentId: { $in: capturedPayments.map((p) => p._id) },
+      })
+        .select('paymentId')
+        .lean();
+      const refundedPaymentIds = new Set(existingRefunds.map((r) => r.paymentId.toString()));
+
+      const newRefunds = capturedPayments
+        .filter((p) => !refundedPaymentIds.has(p._id.toString()))
+        .map((p) => ({
+          paymentId: p._id,
+          bookingId: p.bookingId,
+          userId: p.userId,
+          amount: p.amount,
+          reason: cancellationReason,
+          status: 'requested' as const,
+        }));
+
+      if (newRefunds.length > 0) {
+        await Refund.insertMany(newRefunds);
+        refundsInitiated = newRefunds.length;
+      }
+    }
+  }
+
+  let notificationsSent = 0;
+  if (affectedUserIds.size > 0) {
+    const notifications = Array.from(affectedUserIds).map((userId) => ({
+      userId: new Types.ObjectId(userId),
+      title: `Event Cancelled: ${event.title}`,
+      message: `${event.title} has been cancelled (${cancellationReason}). Any eligible refund has been queued.`,
+      type: 'event' as const,
+      actionUrl: '/app/bookings',
+    }));
+    await Notification.insertMany(notifications);
+    notificationsSent = notifications.length;
+  }
+
+  await AuditLog.create({
+    actorId: req.user?.userId ? new Types.ObjectId(req.user.userId) : undefined,
+    action: 'event.cancelled',
+    entityType: 'Event',
+    entityId: event._id,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+    metadata: {
+      reason: cancellationReason,
+      affectedBookings: activeBookings.length,
+      refundsInitiated,
+      notificationsSent,
+    },
+  });
+
+  sendResponse(res, 200, 'Event cancelled successfully', {
+    event,
+    affectedBookings: activeBookings.length,
+    refundsInitiated,
+    notificationsSent,
+  });
+});
+
+eventRouter.post(
+  '/:id/cancel',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  validateRequest(cancelEventSchema),
+  cancelEventHandler
+);
+
 eventRouter.delete(
   '/:id',
   authenticate,
   authorizeRoles('organizer', 'admin'),
-  asyncHandler(async (req, res) => {
-    const organizer = await Organizer.findOne({ ownerId: req.user?.userId }).select('_id').lean();
-    const filter =
-      req.user?.role === 'admin'
-        ? { _id: req.params.id }
-        : { _id: req.params.id, organizerId: organizer?._id };
-
-    const archived = await Event.findOneAndUpdate(
-      filter,
-      { $set: { status: 'cancelled' } },
-      { new: true }
-    ).lean();
-
-    if (!archived) {
-      throw new ApiError(404, 'Event not found or unauthorized');
-    }
-    sendResponse(res, 200, 'Event cancelled successfully', archived);
-  })
+  validateRequest(cancelEventSchema),
+  cancelEventHandler
 );
 
 interface PopulatedOrganizer {
