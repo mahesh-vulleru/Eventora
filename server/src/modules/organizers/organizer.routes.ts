@@ -445,3 +445,65 @@ organizerRouter.get(
     sendResponse(res, 200, 'Monthly revenue chart data retrieved successfully', { months });
   })
 );
+
+organizerRouter.get(
+  '/my/ticket-sales-chart',
+  asyncHandler(async (req, res) => {
+    const userId = new Types.ObjectId(req.user!.userId);
+
+    const organizerMember = await OrganizerMember.findOne({
+      userId,
+      status: 'active',
+    }).lean();
+
+    if (!organizerMember) {
+      throw new ApiError(404, 'Organizer profile not found');
+    }
+
+    const organizerId = organizerMember.organizerId;
+
+    const events = await Event.find({ organizerId }).select('_id').lean();
+    const eventIds = events.map((e) => e._id);
+
+    const confirmedBookings = await Booking.find({
+      eventId: { $in: eventIds },
+      status: 'confirmed',
+    })
+      .select('items createdAt')
+      .lean();
+
+    // Calculate monthly ticket sales for last 6 months
+    const now = new Date();
+    const startMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+    const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+
+    const monthlyTickets = new Map<string, number>();
+
+    confirmedBookings.forEach((booking) => {
+      const bookingDate = new Date(booking.createdAt);
+      if (bookingDate < startMonth || bookingDate >= nextMonthStart) return;
+
+      const monthKey = `${bookingDate.getUTCFullYear()}-${String(bookingDate.getUTCMonth() + 1).padStart(2, '0')}`;
+      const ticketsInBooking = booking.items.reduce((sum, item) => sum + item.quantity, 0);
+      monthlyTickets.set(monthKey, (monthlyTickets.get(monthKey) ?? 0) + ticketsInBooking);
+    });
+
+    const months = Array.from({ length: 6 }, (_, index) => {
+      const monthDate = new Date(Date.UTC(startMonth.getUTCFullYear(), startMonth.getUTCMonth() + index, 1));
+      const monthKey = `${monthDate.getUTCFullYear()}-${String(monthDate.getUTCMonth() + 1).padStart(2, '0')}`;
+      const label = new Intl.DateTimeFormat('en', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(monthDate);
+
+      return {
+        month: monthKey,
+        label,
+        tickets: monthlyTickets.get(monthKey) ?? 0,
+      };
+    });
+
+    sendResponse(res, 200, 'Monthly ticket sales chart data retrieved successfully', { months });
+  })
+);
