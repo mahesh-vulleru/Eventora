@@ -507,3 +507,134 @@ organizerRouter.get(
     sendResponse(res, 200, 'Monthly ticket sales chart data retrieved successfully', { months });
   })
 );
+
+organizerRouter.get(
+  '/my/event-performance',
+  asyncHandler(async (req, res) => {
+    const userId = new Types.ObjectId(req.user!.userId);
+
+    const organizerMember = await OrganizerMember.findOne({
+      userId,
+      status: 'active',
+    }).lean();
+
+    if (!organizerMember) {
+      throw new ApiError(404, 'Organizer profile not found');
+    }
+
+    const organizerId = organizerMember.organizerId;
+
+    const events = await Event.find({ organizerId })
+      .select('_id title slug status startDate endDate')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const eventIds = events.map((e) => e._id);
+
+    // Get confirmed bookings for these events
+    const bookings = await Booking.find({
+      eventId: { $in: eventIds },
+      status: 'confirmed',
+    })
+      .select('eventId items totalAmount')
+      .lean();
+
+    // Get valid tickets for these events
+    const validTickets = await Ticket.find({
+      eventId: { $in: eventIds },
+      status: { $in: ['valid', 'checked_in'] },
+    })
+      .select('eventId attendeeEmail')
+      .lean();
+
+    // Get payments for these bookings
+    const bookingIds = bookings.map((b) => b._id);
+    const payments = await Payment.find({
+      bookingId: { $in: bookingIds },
+      status: { $in: ['captured', 'authorized', 'refunded'] },
+    })
+      .select('bookingId amount status')
+      .lean();
+
+    // Build performance data per event
+    const eventPerformanceMap = new Map<string, {
+      eventId: string;
+      title: string;
+      slug: string;
+      status: string;
+      startDate: Date;
+      endDate: Date;
+      ticketsSold: number;
+      registeredAttendees: number;
+      totalRevenue: number;
+    }>();
+
+    events.forEach((event) => {
+      eventPerformanceMap.set(event._id.toString(), {
+        eventId: event._id.toString(),
+        title: event.title,
+        slug: event.slug,
+        status: event.status,
+        startDate: event.startDate,
+        endDate: event.endDate,
+        ticketsSold: 0,
+        registeredAttendees: 0,
+        totalRevenue: 0,
+      });
+    });
+
+    // Calculate tickets sold per event
+    bookings.forEach((booking) => {
+      const eventId = booking.eventId.toString();
+      const perf = eventPerformanceMap.get(eventId);
+      if (perf) {
+        perf.ticketsSold += booking.items.reduce((sum, item) => sum + item.quantity, 0);
+      }
+    });
+
+    // Calculate registered attendees per event (deduplicated by email)
+    const attendeesByEvent = new Map<string, Set<string>>();
+    validTickets.forEach((ticket) => {
+      const eventId = ticket.eventId.toString();
+      if (!attendeesByEvent.has(eventId)) {
+        attendeesByEvent.set(eventId, new Set());
+      }
+      attendeesByEvent.get(eventId)!.add(ticket.attendeeEmail.toLowerCase());
+    });
+
+    attendeesByEvent.forEach((emails, eventId) => {
+      const perf = eventPerformanceMap.get(eventId);
+      if (perf) {
+        perf.registeredAttendees = emails.size;
+      }
+    });
+
+    // Calculate revenue per event
+    const paymentsByBooking = new Map<string, { amount: number; status: string }[]>();
+    payments.forEach((payment) => {
+      const bookingId = payment.bookingId.toString();
+      if (!paymentsByBooking.has(bookingId)) {
+        paymentsByBooking.set(bookingId, []);
+      }
+      paymentsByBooking.get(bookingId)!.push({ amount: payment.amount, status: payment.status });
+    });
+
+    bookings.forEach((booking) => {
+      const eventId = booking.eventId.toString();
+      const perf = eventPerformanceMap.get(eventId);
+      if (perf) {
+        const bookingPayments = paymentsByBooking.get(booking._id.toString()) ?? [];
+        const revenue = bookingPayments.reduce((sum, p) => {
+          if (p.status === 'refunded') return sum - p.amount;
+          return sum + p.amount;
+        }, 0);
+        perf.totalRevenue += revenue;
+      }
+    });
+
+    const eventPerformance = Array.from(eventPerformanceMap.values())
+      .sort((a, b) => b.ticketsSold - a.ticketsSold);
+
+    sendResponse(res, 200, 'Event performance comparison retrieved successfully', { events: eventPerformance });
+  })
+);
