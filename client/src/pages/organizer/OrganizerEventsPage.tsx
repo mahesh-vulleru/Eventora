@@ -16,6 +16,7 @@ import {
   Save,
   Send,
   Ticket,
+  Trash2,
   Wifi,
   X,
 } from 'lucide-react';
@@ -151,6 +152,8 @@ export const OrganizerEventsPage: React.FC = () => {
   const [cancellingEventId, setCancellingEventId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [deletingDraftEventId, setDeletingDraftEventId] = useState<string | null>(null);
+  const [deleteDraftError, setDeleteDraftError] = useState<string | null>(null);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -468,6 +471,32 @@ export const OrganizerEventsPage: React.FC = () => {
     },
   });
 
+  const deleteDraftMutation = useMutation({
+    mutationFn: async (eventId: string) => {
+      const { data } = await apiClient.delete<ApiResponse<{ deletedId: string }>>(
+        `/events/${encodeURIComponent(eventId)}`
+      );
+      if (!data.data) {
+        throw new Error(data.message || 'Unable to delete draft event.');
+      }
+      return data.data;
+    },
+    onSuccess: async (_result, eventId) => {
+      setDeleteDraftError(null);
+      setDeletingDraftEventId(null);
+      const deletedEvent = eventsQuery.data?.find((e) => e._id === eventId);
+      setSuccessMessage(`Draft "${deletedEvent?.title ?? 'event'}" deleted successfully.`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['organizer-events', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['organizer-stats'] }),
+      ]);
+    },
+    onError: (err: Error) => {
+      setSuccessMessage(null);
+      setDeleteDraftError(err.message);
+    },
+  });
+
   const onSubmit = (values: CreateEventFormValues): void => {
     setSuccessMessage(null);
     setDraftError(null);
@@ -522,13 +551,13 @@ export const OrganizerEventsPage: React.FC = () => {
         </div>
       )}
 
-      {(cancelError || duplicateError) && (
+      {(cancelError || duplicateError || deleteDraftError) && (
         <div
           role="alert"
           className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{duplicateError ?? cancelError}</span>
+          <span>{deleteDraftError ?? duplicateError ?? cancelError}</span>
         </div>
       )}
 
@@ -981,6 +1010,17 @@ export const OrganizerEventsPage: React.FC = () => {
                       )}
                       {event.approvalStatus === 'pending' ? 'Resubmit / Publish' : 'Publish'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteDraftError(null);
+                        setDeletingDraftEventId((prev) => (prev === event._id ? null : event._id));
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Delete Draft
+                    </button>
                   </>
                 )}
                 {event.status !== 'cancelled' && event.status !== 'completed' && (
@@ -1088,6 +1128,34 @@ export const OrganizerEventsPage: React.FC = () => {
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                       )}
                       Confirm Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {deletingDraftEventId === event._id && (
+                <div className="space-y-2.5 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
+                  <p className="font-medium text-rose-200">
+                    Delete draft &ldquo;{event.title}&rdquo;? This action is irreversible and will permanently remove the draft event and its ticket categories.
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDeletingDraftEventId(null)}
+                      className="rounded-lg border border-slate-700 px-3 py-1 text-slate-300 hover:text-white"
+                    >
+                      Keep Draft
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleteDraftMutation.isPending}
+                      onClick={() => deleteDraftMutation.mutate(event._id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                    >
+                      {deleteDraftMutation.isPending && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      )}
+                      Confirm Delete
                     </button>
                   </div>
                 </div>

@@ -681,12 +681,73 @@ eventRouter.post(
   cancelEventHandler
 );
 
+const deleteDraftEventSchema = z.object({
+  params: z.object({
+    id: z.string().min(1),
+  }),
+});
+
+const deleteDraftHandler = asyncHandler(async (req, res) => {
+  if (!Types.ObjectId.isValid(req.params.id)) {
+    throw new ApiError(400, 'Invalid event ID');
+  }
+
+  let filter: Record<string, unknown> = { _id: req.params.id, status: 'draft' };
+  if (req.user?.role !== 'admin') {
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+    if (!organizer) {
+      throw new ApiError(403, 'Organizer profile required to delete drafts');
+    }
+    filter = { _id: req.params.id, organizerId: organizer._id, status: 'draft' };
+  }
+
+  const event = await Event.findOne(filter);
+  if (!event) {
+    throw new ApiError(404, 'Draft event not found or unauthorized');
+  }
+
+  const activeBookings = await Booking.find({
+    eventId: event._id,
+    status: { $in: ['pending', 'confirmed'] },
+  }).lean();
+
+  if (activeBookings.length > 0) {
+    throw new ApiError(409, 'Cannot delete draft event with existing bookings');
+  }
+
+  await Promise.all([
+    Event.deleteOne({ _id: event._id }),
+    TicketType.deleteMany({ eventId: event._id }),
+  ]);
+
+  await AuditLog.create({
+    actorId: req.user?.userId ? new Types.ObjectId(req.user.userId) : undefined,
+    action: 'event.draft_deleted',
+    entityType: 'Event',
+    entityId: event._id,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+    metadata: {
+      title: event.title,
+      slug: event.slug,
+    },
+  });
+
+  sendResponse(res, 200, 'Draft event deleted successfully', { deletedId: event._id.toString() });
+});
+
 eventRouter.delete(
   '/:id',
   authenticate,
   authorizeRoles('organizer', 'admin'),
-  validateRequest(cancelEventSchema),
-  cancelEventHandler
+  validateRequest(deleteDraftEventSchema),
+  deleteDraftHandler
 );
 
 eventRouter.post(
