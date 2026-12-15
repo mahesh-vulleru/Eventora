@@ -11,6 +11,7 @@ import { TotalAttendeesCard } from '@/components/organizer/TotalAttendeesCard';
 import { TotalRevenueCard } from '@/components/organizer/TotalRevenueCard';
 import { UpcomingEventsCard } from '@/components/organizer/UpcomingEventsCard';
 import { RecentRegistrationsCard } from '@/components/organizer/RecentRegistrationsCard';
+import { CheckInsTodayCard } from '@/components/organizer/CheckInsTodayCard';
 import { useAuth } from '@/contexts/AuthContext';
 
 export const OrganizerOverviewPage: React.FC = () => {
@@ -44,6 +45,7 @@ export const OrganizerOverviewPage: React.FC = () => {
             <TotalTicketsSoldCard />
             <TotalAttendeesCard />
             <TotalRevenueCard />
+            <CheckInsTodayCard />
             <UpcomingEventsCard />
             <RecentRegistrationsCard />
           </>
@@ -56,10 +58,10 @@ export const OrganizerOverviewPage: React.FC = () => {
             <StatCard label="Tickets Sold" value="—" hint="Sign in as organizer" icon={QrCode} />
             <StatCard label="Attendees" value="—" hint="Sign in as organizer" icon={QrCode} />
             <StatCard label="Gross Revenue" value="—" hint="Sign in as organizer" icon={QrCode} />
+            <StatCard label="Check-Ins Today" value="—" hint="Sign in as organizer" icon={QrCode} />
           </>
         )}
         <StatCard label="Active Events" value="—" hint="Connects to /api/v1/organizer/events" icon={CalendarDays} />
-        <StatCard label="Check-Ins Today" value="—" hint="Connects to /api/v1/checkin/stats" icon={QrCode} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
