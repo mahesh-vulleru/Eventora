@@ -428,6 +428,100 @@ eventRouter.put(
   })
 );
 
+eventRouter.post(
+  '/:id/publish',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  asyncHandler(async (req, res) => {
+    if (!Types.ObjectId.isValid(req.params.id)) {
+      throw new ApiError(400, 'Invalid event ID');
+    }
+
+    let filter: Record<string, unknown> = { _id: req.params.id };
+    let isVerifiedOrganizer = req.user?.role === 'admin';
+
+    if (req.user?.role !== 'admin') {
+      const userId = new Types.ObjectId(req.user!.userId);
+      const member = await OrganizerMember.findOne({ userId, status: 'active' })
+        .select('organizerId')
+        .lean();
+      const organizer = member
+        ? await Organizer.findById(member.organizerId).select('_id verificationStatus').lean()
+        : await Organizer.findOne({ ownerId: userId }).select('_id verificationStatus').lean();
+      if (!organizer) {
+        throw new ApiError(403, 'Organizer profile required to publish events');
+      }
+      isVerifiedOrganizer = organizer.verificationStatus === 'verified';
+      filter = { _id: req.params.id, organizerId: organizer._id };
+    }
+
+    const event = await Event.findOne(filter);
+    if (!event) {
+      throw new ApiError(404, 'Event not found or unauthorized');
+    }
+    if (event.status === 'published') {
+      return sendResponse(res, 200, 'Event is already published', event);
+    }
+    if (event.status === 'cancelled' || event.status === 'completed') {
+      throw new ApiError(409, `Cannot publish an event that is ${event.status}`);
+    }
+
+    const missingFields: string[] = [];
+    if (!event.title || event.title.trim().length < 3) missingFields.push('title');
+    if (!event.summary || event.summary.trim().length < 10) missingFields.push('summary');
+    if (!event.description || event.description.trim().length < 10) missingFields.push('description');
+    if (!event.categoryId) missingFields.push('category');
+    if (!event.startDate || !event.endDate || event.endDate <= event.startDate) {
+      missingFields.push('valid start and end date');
+    }
+    if (!event.venue?.name?.trim()) missingFields.push('venue name');
+
+    const activeTicketCount = await TicketType.countDocuments({
+      eventId: event._id,
+      isActive: true,
+    });
+    if (activeTicketCount === 0) {
+      missingFields.push('at least one active ticket category');
+    }
+
+    if (missingFields.length > 0) {
+      throw new ApiError(
+        400,
+        `Complete the following before publishing: ${missingFields.join(', ')}`
+      );
+    }
+
+    const canPublishImmediately = isVerifiedOrganizer || event.approvalStatus === 'approved';
+    event.approvalStatus = canPublishImmediately ? 'approved' : 'pending';
+    if (canPublishImmediately) {
+      event.status = 'published';
+    }
+    await event.save();
+
+    await AuditLog.create({
+      actorId: req.user?.userId ? new Types.ObjectId(req.user.userId) : undefined,
+      action: canPublishImmediately ? 'event.published' : 'event.submitted_for_approval',
+      entityType: 'Event',
+      entityId: event._id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: {
+        status: event.status,
+        approvalStatus: event.approvalStatus,
+      },
+    });
+
+    sendResponse(
+      res,
+      200,
+      canPublishImmediately
+        ? 'Event published successfully'
+        : 'Event submitted for admin approval',
+      event
+    );
+  })
+);
+
 eventRouter.delete(
   '/:id',
   authenticate,
