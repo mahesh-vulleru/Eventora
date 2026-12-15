@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Ticket, AlertCircle } from 'lucide-react';
 import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
 
 interface OrganizerStatsResponse {
   totalEvents: number;
@@ -20,8 +21,11 @@ export const TotalTicketsSoldCard: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await apiClient.get<OrganizerStatsResponse>('/organizer/my/stats');
-        setTotalTicketsSold(response.data.totalTicketsSold ?? 0);
+        const response = await apiClient.get<
+          ApiResponse<OrganizerStatsResponse> & Partial<OrganizerStatsResponse>
+        >('/organizer/my/stats');
+        const payload = response.data.data ?? response.data;
+        setTotalTicketsSold(payload.totalTicketsSold ?? 0);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch total tickets sold');
         setTotalTicketsSold(0);

@@ -13,7 +13,14 @@ import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
 import { MyTicketsPage } from '@/pages/customer/MyTicketsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
+import { OrganizerEventsPage } from '@/pages/organizer/OrganizerEventsPage';
+import { OrganizerBookingsPage } from '@/pages/organizer/OrganizerBookingsPage';
+import { OrganizerBookingDetailPage } from '@/pages/organizer/OrganizerBookingDetailPage';
+import { OrganizerAttendeesPage } from '@/pages/organizer/OrganizerAttendeesPage';
+import { OrganizerAnalyticsPage } from '@/pages/organizer/OrganizerAnalyticsPage';
 import { OrganizerCheckInPage } from '@/pages/organizer/OrganizerCheckInPage';
+import { OrganizerFinancePage } from '@/pages/organizer/OrganizerFinancePage';
+import { OrganizerTeamPage } from '@/pages/organizer/OrganizerTeamPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
 import { EventDetailPage } from '@/pages/public/EventDetailPage';
 import { EventsPage } from '@/pages/public/EventsPage';
@@ -48,51 +55,14 @@ export const AppRouter: React.FC = () => {
         <Route element={<ProtectedRoute allowedRoles={['organizer']} />}>
           <Route path="/organizer" element={<OrganizerLayout />}>
             <Route index element={<OrganizerOverviewPage />} />
-            <Route
-              path="events"
-              element={
-                <SectionPlaceholder
-                  title="Manage Events"
-                  subtitle="Create, publish, and configure ticket tiers."
-                  endpoint="GET /api/v1/organizer/events"
-                  owner="Member 2 (Organizer)"
-                />
-              }
-            />
-            <Route
-              path="bookings"
-              element={
-                <SectionPlaceholder
-                  title="Event Bookings"
-                  subtitle="Track customer orders and refund requests."
-                  endpoint="GET /api/v1/organizer/bookings"
-                  owner="Member 2 (Organizer)"
-                />
-              }
-            />
-            <Route
-              path="attendees"
-              element={
-                <SectionPlaceholder
-                  title="Attendees"
-                  subtitle="Search attendee lists and export CSVs."
-                  endpoint="GET /api/v1/organizer/attendees"
-                  owner="Member 2 (Organizer)"
-                />
-              }
-            />
-            <Route
-              path="analytics"
-              element={
-                <SectionPlaceholder
-                  title="Analytics"
-                  subtitle="Revenue, conversion, and ticket velocity charts."
-                  endpoint="GET /api/v1/organizer/analytics"
-                  owner="Member 2 (Organizer)"
-                />
-              }
-            />
+            <Route path="events" element={<OrganizerEventsPage />} />
+            <Route path="bookings" element={<OrganizerBookingsPage />} />
+            <Route path="bookings/:bookingId" element={<OrganizerBookingDetailPage />} />
+            <Route path="attendees" element={<OrganizerAttendeesPage />} />
+            <Route path="analytics" element={<OrganizerAnalyticsPage />} />
             <Route path="check-in" element={<OrganizerCheckInPage />} />
+            <Route path="finance" element={<OrganizerFinancePage />} />
+            <Route path="team" element={<OrganizerTeamPage />} />
           </Route>
         </Route>
 

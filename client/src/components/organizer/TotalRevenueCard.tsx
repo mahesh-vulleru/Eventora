@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { IndianRupee, AlertCircle } from 'lucide-react';
 import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
 
 interface OrganizerStatsResponse {
   totalEvents: number;
@@ -10,10 +11,12 @@ interface OrganizerStatsResponse {
   totalTicketsSold: number;
   totalAttendees: number;
   totalRevenue: number;
+  currency?: string;
 }
 
 export const TotalRevenueCard: React.FC = () => {
   const [totalRevenue, setTotalRevenue] = useState<number | null>(null);
+  const [currency, setCurrency] = useState('INR');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,8 +25,12 @@ export const TotalRevenueCard: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await apiClient.get<OrganizerStatsResponse>('/organizer/my/stats');
-        setTotalRevenue(response.data.totalRevenue ?? 0);
+        const response = await apiClient.get<
+          ApiResponse<OrganizerStatsResponse> & Partial<OrganizerStatsResponse>
+        >('/organizer/my/stats');
+        const payload = response.data.data ?? response.data;
+        setTotalRevenue(payload.totalRevenue ?? 0);
+        if (payload.currency) setCurrency(payload.currency);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch total revenue');
         setTotalRevenue(0);
@@ -36,11 +43,15 @@ export const TotalRevenueCard: React.FC = () => {
   }, []);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(amount);
+    try {
+      return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: currency || 'INR',
+        maximumFractionDigits: 0,
+      }).format(amount);
+    } catch {
+      return `${currency || 'INR'} ${amount}`;
+    }
   };
 
   if (isLoading) {
