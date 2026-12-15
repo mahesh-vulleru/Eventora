@@ -10,6 +10,7 @@ import { Event } from '../events/event.model';
 import { Organizer } from './organizer.model';
 import { OrganizerMember } from './organizerMember.model';
 import { Ticket } from '../tickets/ticket.model';
+import { TicketType } from '../tickets/ticketType.model';
 import { Payment } from '../payments/payment.model';
 import { Types } from 'mongoose';
 
@@ -274,6 +275,90 @@ organizerRouter.get(
       totalTicketsSold,
       totalAttendees,
       totalRevenue,
+    });
+  })
+);
+
+organizerRouter.get(
+  '/my/recent-registrations',
+  asyncHandler(async (req, res) => {
+    const userId = new Types.ObjectId(req.user!.userId);
+
+    const organizerMember = await OrganizerMember.findOne({
+      userId,
+      status: 'active',
+    }).lean();
+
+    if (!organizerMember) {
+      throw new ApiError(404, 'Organizer profile not found');
+    }
+
+    const organizerId = organizerMember.organizerId;
+
+    const events = await Event.find({ organizerId }).select('_id').lean();
+    const eventIds = events.map((e) => e._id);
+
+    // Get recent confirmed bookings with populated event and ticket type info
+    const recentBookings = await Booking.find({
+      eventId: { $in: eventIds },
+      status: 'confirmed',
+    })
+      .populate({
+        path: 'eventId',
+        select: 'title',
+      })
+      .populate({
+        path: 'items.ticketTypeId',
+        select: 'name',
+      })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean<{
+        _id: Types.ObjectId;
+        bookingReference: string;
+        status: string;
+        createdAt: Date;
+        eventId: { _id: Types.ObjectId; title: string } | null;
+        items: Array<{ ticketTypeId: { _id: Types.ObjectId; name: string } | null; quantity: number }>;
+      }[]>();
+
+    // Get attendee names from tickets for these bookings
+    const bookingIds = recentBookings.map((b) => b._id);
+    const tickets = await Ticket.find({
+      bookingId: { $in: bookingIds },
+      status: { $in: ['valid', 'checked_in'] },
+    })
+      .select('bookingId attendeeName')
+      .lean();
+
+    // Map tickets to bookings
+    const ticketsByBooking = new Map<string, string[]>();
+    tickets.forEach((ticket) => {
+      const bookingId = ticket.bookingId.toString();
+      if (!ticketsByBooking.has(bookingId)) {
+        ticketsByBooking.set(bookingId, []);
+      }
+      ticketsByBooking.get(bookingId)!.push(ticket.attendeeName);
+    });
+
+    const registrations = recentBookings.map((booking) => {
+      const attendeeNames = ticketsByBooking.get(booking._id.toString()) ?? [];
+      const ticketTypeName = booking.items[0]?.ticketTypeId?.name ?? 'Unknown';
+
+      return {
+        bookingId: booking._id.toString(),
+        bookingReference: booking.bookingReference,
+        attendeeName: attendeeNames.join(', ') || '—',
+        eventName: booking.eventId?.title ?? 'Unknown Event',
+        ticketType: ticketTypeName,
+        registrationDate: booking.createdAt,
+        bookingStatus: booking.status,
+      };
+    });
+
+    sendResponse(res, 200, 'Recent registrations retrieved successfully', {
+      registrations,
+      count: registrations.length,
     });
   })
 );
