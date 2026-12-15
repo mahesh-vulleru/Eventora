@@ -1,6 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, BadgeCheck, Mail, Phone, RefreshCw, UserPen } from 'lucide-react';
+import {
+  AlertCircle,
+  BadgeCheck,
+  Check,
+  Copy,
+  Mail,
+  Phone,
+  RefreshCw,
+  Share2,
+  UserPen,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api';
@@ -21,6 +31,55 @@ export const CustomerWelcomeCard: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const hasToken = Boolean(localStorage.getItem('eventora_token'));
   const canFetchProfile = isAuthenticated && hasToken;
+  const [copied, setCopied] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const profileUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}/app/profile` : '/app/profile';
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  const handleCopyProfileLink = async () => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(profileUrl);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = profileUrl;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setCopied(true);
+      showToast('Profile link copied!');
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showToast('Unable to copy link. Please check clipboard permissions.');
+    }
+  };
+
+  const handleShareProfileLink = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'Eventora Profile',
+          url: profileUrl,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+    await handleCopyProfileLink();
+  };
 
   const profileQuery = useQuery({
     queryKey: ['users', 'me'],
@@ -145,13 +204,47 @@ export const CustomerWelcomeCard: React.FC = () => {
         </div>
       </div>
 
-      <Link
-        to="/app/profile"
-        className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B3B2B] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
-      >
-        <UserPen className="h-3.5 w-3.5" />
-        Edit Profile
-      </Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={handleCopyProfileLink}
+          title="Copy profile link"
+          aria-label="Copy profile link"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DEC9] bg-[#FAF6EE] px-3 py-2 text-xs font-semibold text-[#1A1A1A] hover:border-[#1B3B2B]"
+        >
+          {copied ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+          <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy Link'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleShareProfileLink}
+          title="Share profile link"
+          aria-label="Share profile link"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DEC9] bg-[#FAF6EE] px-3 py-2 text-xs font-semibold text-[#1A1A1A] hover:border-[#1B3B2B]"
+        >
+          <Share2 className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Share</span>
+        </button>
+
+        <Link
+          to="/app/profile"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B3B2B] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+        >
+          <UserPen className="h-3.5 w-3.5" />
+          Edit Profile
+        </Link>
+      </div>
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 rounded-xl border border-[#E5DEC9] bg-[#1B3B2B] px-4 py-2.5 text-xs font-semibold text-white shadow-lg"
+        >
+          {toastMessage}
+        </div>
+      )}
     </section>
   );
 };
