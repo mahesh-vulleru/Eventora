@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Send,
   Ticket,
   Wifi,
   X,
@@ -147,6 +148,7 @@ export const OrganizerEventsPage: React.FC = () => {
   const [expandedSeatingEventId, setExpandedSeatingEventId] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
   const canFetch = isAuthenticated && Boolean(localStorage.getItem('eventora_token')) && user?.role === 'organizer';
 
@@ -377,6 +379,30 @@ export const OrganizerEventsPage: React.FC = () => {
     setShowCreateForm(true);
   };
 
+  const publishMutation = useMutation({
+    mutationFn: async (eventId: string) => {
+      const { data } = await apiClient.post<ApiResponse<OrganizerEventItem>>(
+        `/events/${encodeURIComponent(eventId)}/publish`
+      );
+      if (!data.data) {
+        throw new Error(data.message || 'Unable to publish event.');
+      }
+      return { event: data.data, message: data.message };
+    },
+    onSuccess: async ({ event, message }) => {
+      setPublishError(null);
+      setSuccessMessage(message || `Updated "${event.title}".`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['organizer-events', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['organizer-stats'] }),
+      ]);
+    },
+    onError: (err: Error) => {
+      setSuccessMessage(null);
+      setPublishError(err.message);
+    },
+  });
+
   const onSubmit = (values: CreateEventFormValues): void => {
     setSuccessMessage(null);
     setDraftError(null);
@@ -428,6 +454,16 @@ export const OrganizerEventsPage: React.FC = () => {
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{successMessage}</span>
+        </div>
+      )}
+
+      {publishError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{publishError}</span>
         </div>
       )}
 
@@ -807,11 +843,18 @@ export const OrganizerEventsPage: React.FC = () => {
                   <h3 className="text-base font-semibold text-white">{event.title}</h3>
                   <p className="mt-1 line-clamp-2 text-xs text-slate-400">{event.summary}</p>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium capitalize ${statusBadgeStyles[event.status]}`}
-                >
-                  {event.status}
-                </span>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${statusBadgeStyles[event.status]}`}
+                  >
+                    {event.status}
+                  </span>
+                  {event.status === 'draft' && (
+                    <span className="text-[11px] capitalize text-slate-400">
+                      Approval: {event.approvalStatus}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-1.5 text-xs text-slate-300">
@@ -837,14 +880,33 @@ export const OrganizerEventsPage: React.FC = () => {
 
               <div className="flex flex-wrap gap-2 pt-2">
                 {event.status === 'draft' && (
-                  <button
-                    type="button"
-                    onClick={() => handleResumeDraft(event)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    Resume Draft
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleResumeDraft(event)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      Resume Draft
+                    </button>
+                    <button
+                      type="button"
+                      disabled={publishMutation.isPending && publishMutation.variables === event._id}
+                      onClick={() => {
+                        setPublishError(null);
+                        setSuccessMessage(null);
+                        publishMutation.mutate(event._id);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                    >
+                      {publishMutation.isPending && publishMutation.variables === event._id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {event.approvalStatus === 'pending' ? 'Resubmit / Publish' : 'Publish'}
+                    </button>
+                  </>
                 )}
                 {event.status !== 'cancelled' && event.status !== 'completed' && (
                   <button
