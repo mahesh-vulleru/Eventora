@@ -13,6 +13,7 @@ import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
 import { MyTicketsPage } from '@/pages/customer/MyTicketsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
+import { OrganizerCheckInPage } from '@/pages/organizer/OrganizerCheckInPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
 import { EventDetailPage } from '@/pages/public/EventDetailPage';
 import { EventsPage } from '@/pages/public/EventsPage';
@@ -91,17 +92,7 @@ export const AppRouter: React.FC = () => {
                 />
               }
             />
-            <Route
-              path="check-in"
-              element={
-                <SectionPlaceholder
-                  title="QR Check-In"
-                  subtitle="Validate attendee QR tickets at the venue gate."
-                  endpoint="POST /api/v1/checkin/scan"
-                  owner="Member 2 (Organizer)"
-                />
-              }
-            />
+            <Route path="check-in" element={<OrganizerCheckInPage />} />
           </Route>
         </Route>
 

@@ -121,32 +121,65 @@ const verifyCheckinSchema = z.object({
   }),
 });
 
+const handleVerify = asyncHandler(async (req, res) => {
+  let rawCode = String(req.body.ticketCode ?? '').trim();
+  if (rawCode.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawCode) as { ticketCode?: string };
+      if (parsed.ticketCode) rawCode = parsed.ticketCode;
+    } catch {
+      // use rawCode as-is
+    }
+  }
+
+  const existing = await Ticket.findOne({ ticketCode: rawCode }).lean();
+  if (!existing) {
+    throw new ApiError(404, 'Ticket not found');
+  }
+  if (existing.status === 'checked_in') {
+    throw new ApiError(409, 'Ticket has already been checked in');
+  }
+  if (existing.status !== 'valid') {
+    throw new ApiError(400, `Ticket cannot be checked in (status: ${existing.status})`);
+  }
+
+  // Atomic check-in to prevent concurrent duplicate scans
+  const updated = await Ticket.findOneAndUpdate(
+    { _id: existing._id, status: 'valid' },
+    {
+      $set: {
+        status: 'checked_in',
+        checkedInAt: new Date(),
+        checkedInBy: req.user?.userId,
+      },
+    },
+    { new: true }
+  )
+    .populate('eventId', 'title')
+    .populate('ticketTypeId', 'name')
+    .lean();
+
+  if (!updated) {
+    throw new ApiError(409, 'Ticket has already been checked in');
+  }
+
+  sendResponse(res, 200, 'Ticket checked in successfully', updated);
+});
+
 checkinRouter.post(
   '/verify',
   authenticate,
   authorizeRoles('organizer', 'admin'),
   validateRequest(verifyCheckinSchema),
-  asyncHandler(async (req, res) => {
-    const ticket = await Ticket.findOne({ ticketCode: req.body.ticketCode });
-    if (!ticket) {
-      throw new ApiError(404, 'Ticket not found');
-    }
+  handleVerify
+);
 
-    if (ticket.status === 'checked_in') {
-      throw new ApiError(409, 'Ticket has already been checked in');
-    }
-
-    if (ticket.status !== 'valid') {
-      throw new ApiError(400, `Ticket cannot be checked in (status: ${ticket.status})`);
-    }
-
-    ticket.status = 'checked_in';
-    ticket.checkedInAt = new Date();
-    ticket.checkedInBy = req.user?.userId as unknown as typeof ticket.checkedInBy;
-    await ticket.save();
-
-    sendResponse(res, 200, 'Ticket checked in successfully', ticket);
-  })
+checkinRouter.post(
+  '/scan',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  validateRequest(verifyCheckinSchema),
+  handleVerify
 );
 
 checkinRouter.get(
