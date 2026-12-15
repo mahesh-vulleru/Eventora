@@ -24,16 +24,16 @@ export type EventApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export interface IEvent extends Document {
   organizerId: Types.ObjectId;
-  categoryId: Types.ObjectId;
+  categoryId?: Types.ObjectId;
   title: string;
   slug: string;
-  summary: string;
-  description: string;
+  summary?: string;
+  description?: string;
   termsAndConditions?: string;
   bannerUrl?: string;
   galleryUrls: string[];
-  venue: {
-    name: string;
+  venue?: {
+    name?: string;
     address: string;
     city: string;
     country: string;
@@ -44,8 +44,8 @@ export interface IEvent extends Document {
       lng: number;
     };
   };
-  startDate: Date;
-  endDate: Date;
+  startDate?: Date;
+  endDate?: Date;
   schedule: EventScheduleItem[];
   seatingConfig?: EventSeatingConfig;
   status: 'draft' | 'published' | 'cancelled' | 'completed';
@@ -66,16 +66,16 @@ const eventScheduleSchema = new Schema<EventScheduleItem>({
 const eventSchema = new Schema<IEvent>(
   {
     organizerId: { type: Schema.Types.ObjectId, ref: 'Organizer', required: true, index: true },
-    categoryId: { type: Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
+    categoryId: { type: Schema.Types.ObjectId, ref: 'Category', index: true },
     title: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    summary: { type: String, required: true },
-    description: { type: String, required: true },
+    summary: { type: String },
+    description: { type: String },
     termsAndConditions: { type: String, trim: true },
     bannerUrl: { type: String },
     galleryUrls: { type: [{ type: String, trim: true }], default: [] },
     venue: {
-      name: { type: String, required: true },
+      name: { type: String, default: '' },
       address: { type: String, default: '' },
       city: { type: String, default: '' },
       country: { type: String, default: '' },
@@ -86,8 +86,8 @@ const eventSchema = new Schema<IEvent>(
         lng: { type: Number, min: -180, max: 180 },
       },
     },
-    startDate: { type: Date, required: true, index: true },
-    endDate: { type: Date, required: true },
+    startDate: { type: Date, index: true },
+    endDate: { type: Date },
     schedule: { type: [eventScheduleSchema], default: [] },
     seatingConfig: {
       hasAssignedSeating: { type: Boolean, default: false },

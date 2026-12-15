@@ -9,6 +9,8 @@ import { PendingApprovalEventsCard } from '@/components/organizer/PendingApprova
 import { TotalTicketsSoldCard } from '@/components/organizer/TotalTicketsSoldCard';
 import { TotalAttendeesCard } from '@/components/organizer/TotalAttendeesCard';
 import { TotalRevenueCard } from '@/components/organizer/TotalRevenueCard';
+import { RevenueChartCard } from '@/components/organizer/RevenueChartCard';
+import { TicketSalesChartCard } from '@/components/organizer/TicketSalesChartCard';
 import { UpcomingEventsCard } from '@/components/organizer/UpcomingEventsCard';
 import { RecentRegistrationsCard } from '@/components/organizer/RecentRegistrationsCard';
 import { CheckInsTodayCard } from '@/components/organizer/CheckInsTodayCard';
@@ -65,6 +67,8 @@ export const OrganizerOverviewPage: React.FC = () => {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
+        <RevenueChartCard />
+        <TicketSalesChartCard />
         <IntegrationReadyCard
           title="Event Performance & Sales"
           description="Real-time ticket tier velocity and revenue breakdown powered by Recharts."
