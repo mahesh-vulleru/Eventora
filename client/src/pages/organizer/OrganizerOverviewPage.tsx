@@ -1,5 +1,6 @@
 import React from 'react';
-import { CalendarDays, QrCode } from 'lucide-react';
+import { CalendarDays, Plus, QrCode } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { IntegrationReadyCard } from '@/components/shared/IntegrationReadyCard';
 import { StatCard } from '@/components/shared/StatCard';
 import { TotalEventsCard } from '@/components/organizer/TotalEventsCard';
@@ -24,11 +25,20 @@ export const OrganizerOverviewPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Organizer Overview</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Monitor your published events, ticket inventory, and live check-in activity.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Organizer Overview</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Monitor your published events, ticket inventory, and live check-in activity.
+          </p>
+        </div>
+        <Link
+          to="/organizer/events"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C9A45C] to-[#9B7835] px-4 py-2.5 text-sm font-semibold text-[#101010] shadow-lg shadow-[#C9A45C]/20 hover:opacity-95"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Create Event
+        </Link>
       </div>
 
       {!canFetchOrganizerStats && (
