@@ -1,11 +1,13 @@
 import React from 'react';
-import { Calendar, Image as ImageIcon, MapPin, Ticket } from 'lucide-react';
+import { Calendar, ExternalLink, FileText, Image as ImageIcon, MapPin, Ticket } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { BookingStatusBadge } from './BookingStatusBadge';
 
 export interface CustomerBookingItem {
   _id: string;
   bookingReference: string;
   status: string;
+  refundStatus?: 'none' | 'pending' | 'processing' | 'completed' | 'failed';
   totalAmount: number;
   currency?: string;
   createdAt: string;
@@ -95,11 +97,40 @@ export const BookingCard: React.FC<BookingCardProps> = ({ booking }) => {
             <div>Booked on {formatDate(booking.createdAt)}</div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-slate-800/80 pt-3">
-            <span className="text-xs text-slate-400">Total Amount</span>
-            <span className="text-base font-bold text-white">
-              {booking.currency ?? 'INR'} {booking.totalAmount}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DEC9] pt-3">
+            <div>
+              <span className="text-xs text-[#5E5A52]">Total Amount: </span>
+              <span className="text-base font-bold text-[#1A1A1A]">
+                {booking.currency ?? 'INR'} {booking.totalAmount}
+              </span>
+              <span className="ml-3 text-[11px] text-[#5E5A52]">
+                Refund:{' '}
+                <strong className="capitalize text-[#1A1A1A]">
+                  {booking.refundStatus && booking.refundStatus !== 'none'
+                    ? booking.refundStatus
+                    : 'Not Requested'}
+                </strong>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled
+                title="Invoice download API not yet connected"
+                className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-[#E5DEC9] bg-[#FAF6EE] px-2.5 py-1.5 text-xs font-medium text-[#5E5A52] opacity-70"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Invoice
+              </button>
+              <Link
+                to={`/app/bookings/${booking._id}`}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#1B3B2B] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+              >
+                View Details
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+            </div>
           </div>
         </div>
       </div>
