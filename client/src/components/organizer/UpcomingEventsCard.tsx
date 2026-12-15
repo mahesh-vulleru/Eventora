@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, MapPin, AlertCircle, Clock } from 'lucide-react';
+import { CalendarDays, MapPin, AlertCircle, Clock, ExternalLink } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { apiClient } from '@/services/api';
 
 interface UpcomingEvent {
@@ -148,14 +149,23 @@ export const UpcomingEventsCard: React.FC = () => {
           <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Upcoming Events</p>
           <p className="mt-2 text-2xl font-bold text-white">{upcomingEvents.length}</p>
         </div>
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 text-amber-300">
-          <CalendarDays className="h-5 w-5" />
+        <div className="flex items-center gap-2">
+          <Link
+            to="/organizer/events"
+            className="text-xs font-medium text-indigo-300 hover:text-indigo-200"
+          >
+            Manage
+          </Link>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 text-amber-300">
+            <CalendarDays className="h-5 w-5" />
+          </div>
         </div>
       </div>
       <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
         {upcomingEvents.map((event) => (
-          <div
+          <Link
             key={event.id}
+            to={`/events/${encodeURIComponent(event.slug)}`}
             className="flex items-start gap-3 p-3 rounded-lg bg-slate-800/30 border border-slate-700/50 hover:border-amber-400/30 transition-colors"
           >
             <div className="flex-shrink-0 flex h-12 w-12 items-center justify-center rounded-lg bg-amber-500/10 text-amber-300">
@@ -163,7 +173,10 @@ export const UpcomingEventsCard: React.FC = () => {
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-start justify-between gap-2">
-                <h4 className="font-medium text-white truncate">{event.title}</h4>
+                <h4 className="inline-flex items-center gap-1 font-medium text-white truncate">
+                  <span className="truncate">{event.title}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                </h4>
                 <span className={`flex-shrink-0 px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(event.status)}`}>
                   {event.status}
                 </span>
@@ -183,7 +196,7 @@ export const UpcomingEventsCard: React.FC = () => {
                 <span className="truncate">{formatVenue(event.venue)}</span>
               </div>
             </div>
-          </div>
+          </Link>
         ))}
       </div>
       {upcomingEvents.length > 3 && (

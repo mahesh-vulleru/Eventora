@@ -28,6 +28,7 @@ const updateProfileSchema = z.object({
     description: z.string().max(1000).optional(),
     logoUrl: z.string().url().optional(),
     website: z.string().url().optional(),
+    payoutAccountId: z.string().trim().min(4).max(80).optional(),
   }),
 });
 
@@ -176,8 +177,14 @@ organizerRouter.put(
   authorizeRoles('organizer', 'admin'),
   validateRequest(updateProfileSchema),
   asyncHandler(async (req, res) => {
-    const updated = await Organizer.findOneAndUpdate(
-      { ownerId: req.user?.userId },
+    const userId = new Types.ObjectId(req.user!.userId);
+    const { organizer, memberRole } = await resolveOrganizerAccess(userId);
+    if (memberRole !== 'owner' && memberRole !== 'manager') {
+      throw new ApiError(403, 'Only organizer owners or managers can update profile settings');
+    }
+
+    const updated = await Organizer.findByIdAndUpdate(
+      organizer._id,
       { $set: req.body },
       { new: true, runValidators: true }
     ).lean();
@@ -185,6 +192,17 @@ organizerRouter.put(
     if (!updated) {
       throw new ApiError(404, 'Organizer profile not found');
     }
+
+    await AuditLog.create({
+      actorId: userId,
+      action: 'organizer.profile_updated',
+      entityType: 'Organizer',
+      entityId: updated._id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: { updatedFields: Object.keys(req.body) },
+    });
+
     sendResponse(res, 200, 'Organizer profile updated', updated);
   })
 );
