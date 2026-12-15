@@ -19,6 +19,8 @@ import { OrganizerBookingDetailPage } from '@/pages/organizer/OrganizerBookingDe
 import { OrganizerAttendeesPage } from '@/pages/organizer/OrganizerAttendeesPage';
 import { OrganizerAnalyticsPage } from '@/pages/organizer/OrganizerAnalyticsPage';
 import { OrganizerCheckInPage } from '@/pages/organizer/OrganizerCheckInPage';
+import { OrganizerFinancePage } from '@/pages/organizer/OrganizerFinancePage';
+import { OrganizerTeamPage } from '@/pages/organizer/OrganizerTeamPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
 import { EventDetailPage } from '@/pages/public/EventDetailPage';
 import { EventsPage } from '@/pages/public/EventsPage';
@@ -59,6 +61,8 @@ export const AppRouter: React.FC = () => {
             <Route path="attendees" element={<OrganizerAttendeesPage />} />
             <Route path="analytics" element={<OrganizerAnalyticsPage />} />
             <Route path="check-in" element={<OrganizerCheckInPage />} />
+            <Route path="finance" element={<OrganizerFinancePage />} />
+            <Route path="team" element={<OrganizerTeamPage />} />
           </Route>
         </Route>
 
