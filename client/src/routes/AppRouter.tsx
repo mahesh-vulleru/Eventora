@@ -12,6 +12,7 @@ import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
 import { OrganizerOverviewPage } from '@/pages/organizer/OrganizerOverviewPage';
 import { OrganizerEventsPage } from '@/pages/organizer/OrganizerEventsPage';
+import { OrganizerBookingDetailPage } from '@/pages/organizer/OrganizerBookingDetailPage';
 import { CategoriesPage } from '@/pages/public/CategoriesPage';
 import { EventDetailPage } from '@/pages/public/EventDetailPage';
 import { EventsPage } from '@/pages/public/EventsPage';
@@ -78,6 +79,7 @@ export const AppRouter: React.FC = () => {
                 />
               }
             />
+            <Route path="bookings/:bookingId" element={<OrganizerBookingDetailPage />} />
             <Route
               path="attendees"
               element={

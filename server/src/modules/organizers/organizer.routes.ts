@@ -12,6 +12,7 @@ import { OrganizerMember } from './organizerMember.model';
 import { Ticket } from '../tickets/ticket.model';
 import { TicketType } from '../tickets/ticketType.model';
 import { Payment } from '../payments/payment.model';
+import { Refund } from '../payments/refund.model';
 import { Types } from 'mongoose';
 
 export const organizerRouter = Router();
@@ -200,6 +201,135 @@ organizerRouter.get(
 );
 
 organizerRouter.use(authenticate, authorizeRoles('organizer'));
+
+organizerRouter.get(
+  '/bookings/:id',
+  asyncHandler(async (req, res) => {
+    if (!Types.ObjectId.isValid(req.params.id)) {
+      throw new ApiError(400, 'Invalid booking ID');
+    }
+
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+    if (!organizer) {
+      throw new ApiError(403, 'Organizer profile required');
+    }
+
+    const booking = await Booking.findById(req.params.id)
+      .populate('eventId', 'title slug startDate endDate venue organizerId')
+      .populate('userId', 'name email phone')
+      .populate('items.ticketTypeId', 'name price currency')
+      .lean<{
+        _id: Types.ObjectId;
+        bookingReference: string;
+        status: 'pending' | 'confirmed' | 'cancelled' | 'refunded';
+        subtotal: number;
+        discountAmount: number;
+        totalAmount: number;
+        currency: string;
+        couponCode?: string;
+        createdAt: Date;
+        eventId: {
+          _id: Types.ObjectId;
+          title: string;
+          slug: string;
+          startDate?: Date;
+          endDate?: Date;
+          venue?: { name?: string; city?: string; country?: string; isOnline?: boolean };
+          organizerId: Types.ObjectId;
+        } | null;
+        userId: { _id: Types.ObjectId; name: string; email: string; phone?: string } | null;
+        items: Array<{
+          ticketTypeId: { _id: Types.ObjectId; name: string; price: number; currency: string } | null;
+          quantity: number;
+          unitPrice: number;
+        }>;
+      }>();
+
+    if (!booking || !booking.eventId) {
+      throw new ApiError(404, 'Booking not found');
+    }
+
+    if (booking.eventId.organizerId.toString() !== organizer._id.toString()) {
+      throw new ApiError(403, 'You do not have permission to view this booking');
+    }
+
+    const [tickets, payments, refunds] = await Promise.all([
+      Ticket.find({ bookingId: booking._id })
+        .populate('ticketTypeId', 'name')
+        .select('ticketCode attendeeName attendeeEmail status checkedInAt ticketTypeId')
+        .sort({ createdAt: 1 })
+        .lean<{
+          _id: Types.ObjectId;
+          ticketCode: string;
+          attendeeName: string;
+          attendeeEmail: string;
+          status: string;
+          checkedInAt?: Date;
+          ticketTypeId: { name: string } | null;
+        }[]>(),
+      Payment.find({ bookingId: booking._id })
+        .select('provider providerOrderId providerPaymentId amount currency status createdAt')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Refund.find({ bookingId: booking._id })
+        .select('amount reason providerRefundId status processedAt createdAt')
+        .sort({ createdAt: -1 })
+        .lean(),
+    ]);
+
+    sendResponse(res, 200, 'Booking details retrieved successfully', {
+      booking: {
+        _id: booking._id.toString(),
+        bookingReference: booking.bookingReference,
+        status: booking.status,
+        subtotal: booking.subtotal,
+        discountAmount: booking.discountAmount,
+        totalAmount: booking.totalAmount,
+        currency: booking.currency,
+        couponCode: booking.couponCode ?? null,
+        createdAt: booking.createdAt,
+        event: {
+          _id: booking.eventId._id.toString(),
+          title: booking.eventId.title,
+          slug: booking.eventId.slug,
+          startDate: booking.eventId.startDate,
+          endDate: booking.eventId.endDate,
+          venue: booking.eventId.venue ?? null,
+        },
+        customer: booking.userId
+          ? {
+              _id: booking.userId._id.toString(),
+              name: booking.userId.name,
+              email: booking.userId.email,
+              phone: booking.userId.phone ?? null,
+            }
+          : null,
+        items: booking.items.map((item) => ({
+          ticketTypeName: item.ticketTypeId?.name ?? 'Ticket',
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+        })),
+      },
+      tickets: tickets.map((t) => ({
+        _id: t._id.toString(),
+        ticketCode: t.ticketCode,
+        attendeeName: t.attendeeName,
+        attendeeEmail: t.attendeeEmail,
+        status: t.status,
+        checkedInAt: t.checkedInAt ?? null,
+        ticketTypeName: t.ticketTypeId?.name ?? 'Ticket',
+      })),
+      payments,
+      refunds,
+    });
+  })
+);
 
 organizerRouter.get(
   '/my/stats',
