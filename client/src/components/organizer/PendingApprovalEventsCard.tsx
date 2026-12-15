@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Clock, AlertCircle } from 'lucide-react';
 import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
 
 interface OrganizerStatsResponse {
   totalEvents: number;
@@ -19,8 +20,11 @@ export const PendingApprovalEventsCard: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await apiClient.get<OrganizerStatsResponse>('/organizer/my/stats');
-        setPendingApprovalEvents(response.data.pendingApprovalEvents ?? 0);
+        const response = await apiClient.get<
+          ApiResponse<OrganizerStatsResponse> & Partial<OrganizerStatsResponse>
+        >('/organizer/my/stats');
+        const payload = response.data.data ?? response.data;
+        setPendingApprovalEvents(payload.pendingApprovalEvents ?? 0);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch pending approval events');
         setPendingApprovalEvents(0);
