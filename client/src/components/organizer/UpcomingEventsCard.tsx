@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CalendarDays, MapPin, AlertCircle, Clock, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
 
 interface UpcomingEvent {
   id: string;
@@ -35,8 +36,11 @@ export const UpcomingEventsCard: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await apiClient.get<UpcomingEventsResponse>('/organizer/my/upcoming-events');
-        setUpcomingEvents(response.data.events ?? []);
+        const response = await apiClient.get<
+          ApiResponse<UpcomingEventsResponse> & Partial<UpcomingEventsResponse>
+        >('/organizer/my/upcoming-events');
+        const payload = response.data.data ?? response.data;
+        setUpcomingEvents(payload.events ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch upcoming events');
         setUpcomingEvents([]);

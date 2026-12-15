@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { BarChart3, AlertCircle, TrendingUp } from 'lucide-react';
 import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
 
 interface RevenueDataPoint {
   month: string;
@@ -33,8 +34,11 @@ export const RevenueChartCard: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await apiClient.get<RevenueChartResponse>('/organizer/my/revenue-chart');
-        setData(response.data.months ?? []);
+        const response = await apiClient.get<
+          ApiResponse<RevenueChartResponse> & Partial<RevenueChartResponse>
+        >('/organizer/my/revenue-chart');
+        const payload = response.data.data ?? response.data;
+        setData(payload.months ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch revenue chart data');
         setData([]);
