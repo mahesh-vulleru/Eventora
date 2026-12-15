@@ -14,6 +14,7 @@ import { TicketType } from '../tickets/ticketType.model';
 import { Payment } from '../payments/payment.model';
 import { Refund } from '../payments/refund.model';
 import { User } from '../users/user.model';
+import { RecentlyViewedEvent } from '../users/recentlyViewedEvent.model';
 import { AuditLog } from '../auth/auditLog.model';
 import { Types } from 'mongoose';
 
@@ -1212,5 +1213,254 @@ organizerRouter.get(
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="eventora-attendees.csv"');
     res.status(200).send([header, ...rows].join('\n'));
+  })
+);
+
+const analyticsQuerySchema = z.object({
+  granularity: z.enum(['daily', 'weekly', 'monthly']).default('daily'),
+  eventId: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+
+const getBucketKey = (date: Date, granularity: 'daily' | 'weekly' | 'monthly'): string => {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  if (granularity === 'daily') return `${year}-${month}-${day}`;
+  if (granularity === 'monthly') return `${year}-${month}`;
+
+  // ISO week key
+  const temp = new Date(Date.UTC(year, date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = temp.getUTCDay() || 7;
+  temp.setUTCDate(temp.getUTCDate() + 4 - dayNum);
+  const weekYear = temp.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(weekYear, 0, 1));
+  const weekNo = Math.ceil(((temp.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${weekYear}-W${String(weekNo).padStart(2, '0')}`;
+};
+
+organizerRouter.get(
+  '/analytics',
+  asyncHandler(async (req, res) => {
+    const parsedQuery = analyticsQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      throw new ApiError(
+        400,
+        'Invalid analytics query parameters',
+        parsedQuery.error.flatten().fieldErrors
+      );
+    }
+
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+    if (!organizer) {
+      throw new ApiError(404, 'Organizer profile not found');
+    }
+
+    const { granularity, eventId, from, to } = parsedQuery.data;
+    if (eventId && !Types.ObjectId.isValid(eventId)) {
+      throw new ApiError(400, 'Invalid event ID');
+    }
+
+    const events = await Event.find({ organizerId: organizer._id })
+      .select('title slug startDate')
+      .sort({ startDate: -1 })
+      .lean();
+    const ownedEventIds = events.map((e) => e._id);
+
+    if (eventId && !ownedEventIds.some((id) => id.toString() === eventId)) {
+      throw new ApiError(404, 'Event not found or unauthorized');
+    }
+
+    const endDate = to ? new Date(`${to}T23:59:59.999Z`) : new Date();
+    const defaultDays = granularity === 'monthly' ? 180 : granularity === 'weekly' ? 84 : 30;
+    const startDate = from
+      ? new Date(`${from}T00:00:00.000Z`)
+      : new Date(endDate.getTime() - defaultDays * 86_400_000);
+
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || startDate > endDate) {
+      throw new ApiError(400, 'Invalid date range');
+    }
+
+    const targetEventIds = eventId ? [new Types.ObjectId(eventId)] : ownedEventIds;
+    if (targetEventIds.length === 0) {
+      return sendResponse(res, 200, 'Organizer analytics retrieved successfully', {
+        summary: {
+          grossRevenue: 0,
+          refundedAmount: 0,
+          netRevenue: 0,
+          ticketsSold: 0,
+          completedBookings: 0,
+          currency: 'INR',
+        },
+        revenueSeries: [],
+        salesTrends: [],
+        categoryBreakdown: [],
+        conversion: {
+          reliableImpressionTracking: false,
+          trackedCustomerViews: 0,
+          completedBookings: 0,
+          note: 'Only unique logged-in customer views are recorded; anonymous event page impressions are not tracked yet.',
+        },
+        events,
+      });
+    }
+
+    const bookings = await Booking.find({
+      eventId: { $in: targetEventIds },
+      createdAt: { $gte: startDate, $lte: endDate },
+    })
+      .populate('eventId', 'title')
+      .populate('items.ticketTypeId', 'name')
+      .lean<{
+        _id: Types.ObjectId;
+        status: string;
+        currency: string;
+        createdAt: Date;
+        eventId: { _id: Types.ObjectId; title: string } | null;
+        items: Array<{
+          ticketTypeId: { _id: Types.ObjectId; name: string } | null;
+          quantity: number;
+          unitPrice: number;
+        }>;
+      }[]>();
+
+    const bookingIds = bookings.map((b) => b._id);
+    const [payments, refunds, trackedCustomerViews] = await Promise.all([
+      bookingIds.length > 0
+        ? Payment.find({
+            bookingId: { $in: bookingIds },
+            status: { $in: ['captured', 'authorized', 'refunded'] },
+          })
+            .select('amount currency status createdAt')
+            .lean()
+        : [],
+      bookingIds.length > 0
+        ? Refund.find({
+            bookingId: { $in: bookingIds },
+            status: 'processed',
+          })
+            .select('amount createdAt')
+            .lean()
+        : [],
+      RecentlyViewedEvent.countDocuments({
+        eventId: { $in: targetEventIds },
+        viewedAt: { $gte: startDate, $lte: endDate },
+      }),
+    ]);
+
+    const revenueMap = new Map<string, { gross: number; refunded: number; net: number }>();
+    let grossRevenue = 0;
+    let refundedAmount = 0;
+
+    payments.forEach((p) => {
+      const bucket = getBucketKey(new Date(p.createdAt), granularity);
+      const entry = revenueMap.get(bucket) ?? { gross: 0, refunded: 0, net: 0 };
+      if (p.status === 'refunded') {
+        entry.refunded += p.amount;
+        refundedAmount += p.amount;
+      } else {
+        entry.gross += p.amount;
+        grossRevenue += p.amount;
+      }
+      entry.net = entry.gross - entry.refunded;
+      revenueMap.set(bucket, entry);
+    });
+
+    refunds.forEach((r) => {
+      const bucket = getBucketKey(new Date(r.createdAt), granularity);
+      const entry = revenueMap.get(bucket) ?? { gross: 0, refunded: 0, net: 0 };
+      entry.refunded += r.amount;
+      entry.net = entry.gross - entry.refunded;
+      refundedAmount += r.amount;
+      revenueMap.set(bucket, entry);
+    });
+
+    const salesTrendMap = new Map<string, { tickets: number; bookings: number }>();
+    const categoryMap = new Map<
+      string,
+      {
+        eventId: string;
+        eventTitle: string;
+        categoryName: string;
+        ticketsSold: number;
+        revenue: number;
+      }
+    >();
+
+    let ticketsSold = 0;
+    let completedBookings = 0;
+
+    bookings.forEach((b) => {
+      if (b.status !== 'confirmed') return;
+      completedBookings += 1;
+      const bucket = getBucketKey(new Date(b.createdAt), granularity);
+      const trend = salesTrendMap.get(bucket) ?? { tickets: 0, bookings: 0 };
+      trend.bookings += 1;
+
+      b.items.forEach((item) => {
+        const qty = item.quantity;
+        const itemRevenue = item.quantity * item.unitPrice;
+        ticketsSold += qty;
+        trend.tickets += qty;
+
+        const evId = b.eventId?._id.toString() ?? 'unknown';
+        const evTitle = b.eventId?.title ?? 'Unknown Event';
+        const catId = item.ticketTypeId?._id.toString() ?? 'unknown';
+        const catName = item.ticketTypeId?.name ?? 'General';
+        const mapKey = `${evId}:${catId}`;
+        const existing = categoryMap.get(mapKey) ?? {
+          eventId: evId,
+          eventTitle: evTitle,
+          categoryName: catName,
+          ticketsSold: 0,
+          revenue: 0,
+        };
+        existing.ticketsSold += qty;
+        existing.revenue += itemRevenue;
+        categoryMap.set(mapKey, existing);
+      });
+
+      salesTrendMap.set(bucket, trend);
+    });
+
+    const revenueSeries = Array.from(revenueMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([period, vals]) => ({ period, ...vals }));
+
+    const salesTrends = Array.from(salesTrendMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([period, vals]) => ({ period, ...vals }));
+
+    const categoryBreakdown = Array.from(categoryMap.values()).sort(
+      (a, b) => b.ticketsSold - a.ticketsSold
+    );
+
+    sendResponse(res, 200, 'Organizer analytics retrieved successfully', {
+      summary: {
+        grossRevenue,
+        refundedAmount,
+        netRevenue: grossRevenue - refundedAmount,
+        ticketsSold,
+        completedBookings,
+        currency: payments[0]?.currency ?? bookings[0]?.currency ?? 'INR',
+      },
+      revenueSeries,
+      salesTrends,
+      categoryBreakdown,
+      conversion: {
+        reliableImpressionTracking: false,
+        trackedCustomerViews,
+        completedBookings,
+        note: 'Only unique logged-in customer views (RecentlyViewedEvent) are tracked; anonymous page impressions are not recorded yet, so conversion rate is omitted.',
+      },
+      events,
+    });
   })
 );
