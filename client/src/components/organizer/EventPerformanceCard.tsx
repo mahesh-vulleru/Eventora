@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, AlertCircle, Ticket, Users, IndianRupee, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
 
 interface EventPerformanceData {
   eventId: string;
@@ -53,8 +54,11 @@ export const EventPerformanceCard: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await apiClient.get<EventPerformanceResponse>('/organizer/my/event-performance');
-        setData(response.data.events ?? []);
+        const response = await apiClient.get<
+          ApiResponse<EventPerformanceResponse> & Partial<EventPerformanceResponse>
+        >('/organizer/my/event-performance');
+        const payload = response.data.data ?? response.data;
+        setData(payload.events ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch event performance data');
         setData([]);

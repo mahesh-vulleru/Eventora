@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { UserPlus, AlertCircle } from 'lucide-react';
 import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
 
 interface Registration {
   bookingId: string;
@@ -27,8 +28,11 @@ export const RecentRegistrationsCard: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await apiClient.get<RecentRegistrationsResponse>('/organizer/my/recent-registrations');
-        setRegistrations(response.data.registrations ?? []);
+        const response = await apiClient.get<
+          ApiResponse<RecentRegistrationsResponse> & Partial<RecentRegistrationsResponse>
+        >('/organizer/my/recent-registrations');
+        const payload = response.data.data ?? response.data;
+        setRegistrations(payload.registrations ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch recent registrations');
         setRegistrations([]);

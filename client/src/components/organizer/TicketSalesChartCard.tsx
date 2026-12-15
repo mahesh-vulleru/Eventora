@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { Ticket, AlertCircle, TrendingUp } from 'lucide-react';
 import { apiClient } from '@/services/api';
+import type { ApiResponse } from '@/types';
 
 interface TicketSalesDataPoint {
   month: string;
@@ -33,8 +34,11 @@ export const TicketSalesChartCard: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await apiClient.get<TicketSalesChartResponse>('/organizer/my/ticket-sales-chart');
-        setData(response.data.months ?? []);
+        const response = await apiClient.get<
+          ApiResponse<TicketSalesChartResponse> & Partial<TicketSalesChartResponse>
+        >('/organizer/my/ticket-sales-chart');
+        const payload = response.data.data ?? response.data;
+        setData(payload.months ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch ticket sales chart data');
         setData([]);
