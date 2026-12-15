@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { env } from '../../config/env';
+import { cloudinary } from '../../config/integrations';
 import { authenticate, authorizeRoles } from '../../middleware/auth';
 import { validateRequest } from '../../middleware/validate';
 import { ApiError } from '../../utils/ApiError';
@@ -109,6 +111,60 @@ eventRouter.get(
       limit,
       total,
       totalPages: Math.ceil(total / limit),
+    });
+  })
+);
+
+const uploadImageSchema = z.object({
+  body: z.object({
+    imageData: z
+      .string()
+      .regex(
+        /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/,
+        'Image must be a valid JPEG, PNG, or WebP base64 payload'
+      ),
+    kind: z.enum(['banner', 'gallery']).default('banner'),
+  }),
+});
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+eventRouter.post(
+  '/upload-image',
+  authenticate,
+  authorizeRoles('organizer', 'admin'),
+  validateRequest(uploadImageSchema),
+  asyncHandler(async (req, res) => {
+    const { imageData, kind } = req.body as { imageData: string; kind: 'banner' | 'gallery' };
+    const base64Body = imageData.split(',')[1] ?? '';
+    const byteLength = Buffer.byteLength(base64Body, 'base64');
+    if (byteLength > MAX_IMAGE_BYTES) {
+      throw new ApiError(400, 'Image exceeds maximum allowed size of 5 MB');
+    }
+
+    if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+      throw new ApiError(503, 'Image storage provider (Cloudinary) is not configured');
+    }
+
+    const result = await cloudinary.uploader.upload(imageData, {
+      folder: `eventora/events/${kind}`,
+      resource_type: 'image',
+      transformation: [
+        {
+          width: kind === 'banner' ? 1600 : 1200,
+          crop: 'limit',
+          quality: 'auto',
+          fetch_format: 'auto',
+        },
+      ],
+    });
+
+    sendResponse(res, 201, 'Event image uploaded successfully', {
+      url: result.secure_url,
+      publicId: result.public_id,
+      width: result.width,
+      height: result.height,
+      kind,
     });
   })
 );
