@@ -26,6 +26,10 @@ export interface IEvent extends Document {
     country: string;
     isOnline: boolean;
     streamUrl?: string;
+    coordinates?: {
+      lat: number;
+      lng: number;
+    };
   };
   startDate: Date;
   endDate: Date;
@@ -63,6 +67,10 @@ const eventSchema = new Schema<IEvent>(
       country: { type: String, default: '' },
       isOnline: { type: Boolean, default: false },
       streamUrl: { type: String },
+      coordinates: {
+        lat: { type: Number, min: -90, max: 90 },
+        lng: { type: Number, min: -180, max: 180 },
+      },
     },
     startDate: { type: Date, required: true, index: true },
     endDate: { type: Date, required: true },
