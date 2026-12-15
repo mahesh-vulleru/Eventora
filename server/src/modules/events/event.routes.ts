@@ -8,6 +8,7 @@ import { ApiError } from '../../utils/ApiError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { sendResponse } from '../../utils/ApiResponse';
 import { Types } from 'mongoose';
+import { AuditLog } from '../auth/auditLog.model';
 import { Organizer } from '../organizers/organizer.model';
 import { OrganizerMember } from '../organizers/organizerMember.model';
 import { InventoryHold } from '../tickets/inventoryHold.model';
@@ -319,16 +320,86 @@ eventRouter.post(
   })
 );
 
+const updateEventSchema = z.object({
+  body: z
+    .object({
+      title: z.string().trim().min(3).max(160).optional(),
+      summary: z.string().trim().min(10).max(500).optional(),
+      description: z.string().trim().min(10).optional(),
+      termsAndConditions: z.string().trim().max(5000).optional(),
+      categoryId: z.string().min(1).optional(),
+      bannerUrl: z.string().url().optional(),
+      galleryUrls: z.array(z.string().url()).optional(),
+      startDate: z.string().datetime().optional(),
+      endDate: z.string().datetime().optional(),
+      venue: z
+        .object({
+          name: z.string().min(1),
+          address: z.string().optional().default(''),
+          city: z.string().optional().default(''),
+          country: z.string().optional().default(''),
+          isOnline: z.boolean().default(false),
+          streamUrl: z.string().url().optional(),
+          coordinates: z
+            .object({
+              lat: z.number().min(-90).max(90),
+              lng: z.number().min(-180).max(180),
+            })
+            .optional(),
+        })
+        .optional(),
+      tags: z.array(z.string().trim().min(1)).max(20).optional(),
+    })
+    .refine((data) => Object.keys(data).length > 0, {
+      message: 'At least one permitted event field is required to update',
+    })
+    .refine(
+      (data) => {
+        if (!data.startDate || !data.endDate) return true;
+        return new Date(data.endDate) > new Date(data.startDate);
+      },
+      { message: 'endDate must be after startDate', path: ['endDate'] }
+    ),
+});
+
 eventRouter.put(
   '/:id',
   authenticate,
   authorizeRoles('organizer', 'admin'),
+  validateRequest(updateEventSchema),
   asyncHandler(async (req, res) => {
-    const organizer = await Organizer.findOne({ ownerId: req.user?.userId }).select('_id').lean();
-    const filter =
-      req.user?.role === 'admin'
-        ? { _id: req.params.id }
-        : { _id: req.params.id, organizerId: organizer?._id };
+    if (!Types.ObjectId.isValid(req.params.id)) {
+      throw new ApiError(400, 'Invalid event ID');
+    }
+
+    let filter: Record<string, unknown> = { _id: req.params.id };
+    if (req.user?.role !== 'admin') {
+      const userId = new Types.ObjectId(req.user!.userId);
+      const member = await OrganizerMember.findOne({ userId, status: 'active' })
+        .select('organizerId')
+        .lean();
+      const organizer = member
+        ? { _id: member.organizerId }
+        : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+      if (!organizer) {
+        throw new ApiError(403, 'Organizer profile required to edit events');
+      }
+      filter = { _id: req.params.id, organizerId: organizer._id };
+    }
+
+    const existing = await Event.findOne(filter).lean();
+    if (!existing) {
+      throw new ApiError(404, 'Event not found or unauthorized');
+    }
+    if (existing.status === 'cancelled' || existing.status === 'completed') {
+      throw new ApiError(409, `Cannot edit an event that is ${existing.status}`);
+    }
+
+    const nextStart = req.body.startDate ? new Date(req.body.startDate) : existing.startDate;
+    const nextEnd = req.body.endDate ? new Date(req.body.endDate) : existing.endDate;
+    if (nextStart && nextEnd && nextEnd <= nextStart) {
+      throw new ApiError(400, 'endDate must be after startDate');
+    }
 
     const updated = await Event.findOneAndUpdate(
       filter,
@@ -339,6 +410,20 @@ eventRouter.put(
     if (!updated) {
       throw new ApiError(404, 'Event not found or unauthorized');
     }
+
+    await AuditLog.create({
+      actorId: req.user?.userId ? new Types.ObjectId(req.user.userId) : undefined,
+      action: 'event.updated',
+      entityType: 'Event',
+      entityId: updated._id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: {
+        updatedFields: Object.keys(req.body),
+        status: updated.status,
+      },
+    });
+
     sendResponse(res, 200, 'Event updated successfully', updated);
   })
 );
