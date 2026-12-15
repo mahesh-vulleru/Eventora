@@ -8,6 +8,7 @@ import { PublicLayout } from '@/layouts/PublicLayout';
 import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
 import { AdminCustomersPage } from '@/pages/admin/AdminCustomersPage';
 import { CustomerOverviewPage } from '@/pages/customer/CustomerOverviewPage';
+import { CustomerProfilePage } from '@/pages/customer/CustomerProfilePage';
 import { MyBookingsPage } from '@/pages/customer/MyBookingsPage';
 import { MyTicketsPage } from '@/pages/customer/MyTicketsPage';
 import { CustomerFavoritesPage } from '@/pages/customer/CustomerFavoritesPage';
@@ -39,17 +40,7 @@ export const AppRouter: React.FC = () => {
             <Route path="bookings" element={<MyBookingsPage />} />
             <Route path="tickets" element={<MyTicketsPage />} />
             <Route path="favorites" element={<CustomerFavoritesPage />} />
-            <Route
-              path="profile"
-              element={
-                <SectionPlaceholder
-                  title="Profile Settings"
-                  subtitle="Manage your personal details and notification preferences."
-                  endpoint="GET /api/v1/users/me"
-                  owner="Member 1 (Customer)"
-                />
-              }
-            />
+            <Route path="profile" element={<CustomerProfilePage />} />
           </Route>
         </Route>
 
