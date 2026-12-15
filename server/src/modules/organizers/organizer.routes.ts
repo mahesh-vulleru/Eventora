@@ -134,18 +134,11 @@ organizerRouter.get(
   authenticate,
   authorizeRoles('organizer'),
   asyncHandler(async (req, res) => {
-    const organizerMember = await OrganizerMember.findOne({
-      userId: new Types.ObjectId(req.user!.userId),
-      status: 'active',
-    }).select('organizerId').lean();
-
-    if (!organizerMember) {
-      throw new ApiError(404, 'Organizer profile not found');
-    }
+    const { organizer } = await resolveOrganizerAccess(new Types.ObjectId(req.user!.userId));
 
     const now = new Date();
     const events = await Event.find({
-      organizerId: organizerMember.organizerId,
+      organizerId: organizer._id,
       status: 'published',
       endDate: { $gte: now },
     })
@@ -457,18 +450,8 @@ organizerRouter.get(
 organizerRouter.get(
   '/my/recent-registrations',
   asyncHandler(async (req, res) => {
-    const userId = new Types.ObjectId(req.user!.userId);
-
-    const organizerMember = await OrganizerMember.findOne({
-      userId,
-      status: 'active',
-    }).lean();
-
-    if (!organizerMember) {
-      throw new ApiError(404, 'Organizer profile not found');
-    }
-
-    const organizerId = organizerMember.organizerId;
+    const { organizer } = await resolveOrganizerAccess(new Types.ObjectId(req.user!.userId));
+    const organizerId = organizer._id;
 
     const events = await Event.find({ organizerId }).select('_id').lean();
     const eventIds = events.map((e) => e._id);
@@ -538,36 +521,25 @@ organizerRouter.get(
 organizerRouter.get(
   '/my/revenue-chart',
   asyncHandler(async (req, res) => {
-    const userId = new Types.ObjectId(req.user!.userId);
-
-    const organizerMember = await OrganizerMember.findOne({
-      userId,
-      status: 'active',
-    }).lean();
-
-    if (!organizerMember) {
-      throw new ApiError(404, 'Organizer profile not found');
-    }
-
-    const organizerId = organizerMember.organizerId;
+    const { organizer } = await resolveOrganizerAccess(new Types.ObjectId(req.user!.userId));
+    const organizerId = organizer._id;
 
     const events = await Event.find({ organizerId }).select('_id').lean();
     const eventIds = events.map((e) => e._id);
 
-    const confirmedBookings = await Booking.find({
+    const allBookings = await Booking.find({
       eventId: { $in: eventIds },
-      status: 'confirmed',
     })
       .select('_id createdAt')
       .lean();
 
-    const bookingIds = confirmedBookings.map((b) => b._id);
+    const bookingIds = allBookings.map((b) => b._id);
 
     const payments = await Payment.find({
       bookingId: { $in: bookingIds },
-      status: { $in: ['captured', 'authorized', 'refunded'] },
+      status: { $in: ['captured', 'authorized'] },
     })
-      .select('amount status createdAt')
+      .select('amount createdAt')
       .lean();
 
     const now = new Date();
@@ -581,13 +553,7 @@ organizerRouter.get(
       if (paymentDate < startMonth || paymentDate >= nextMonthStart) return;
 
       const monthKey = `${paymentDate.getUTCFullYear()}-${String(paymentDate.getUTCMonth() + 1).padStart(2, '0')}`;
-      const currentRevenue = monthlyRevenue.get(monthKey) ?? 0;
-
-      if (payment.status === 'refunded') {
-        monthlyRevenue.set(monthKey, currentRevenue - payment.amount);
-      } else {
-        monthlyRevenue.set(monthKey, currentRevenue + payment.amount);
-      }
+      monthlyRevenue.set(monthKey, (monthlyRevenue.get(monthKey) ?? 0) + payment.amount);
     });
 
     const months = Array.from({ length: 6 }, (_, index) => {
@@ -613,18 +579,8 @@ organizerRouter.get(
 organizerRouter.get(
   '/my/ticket-sales-chart',
   asyncHandler(async (req, res) => {
-    const userId = new Types.ObjectId(req.user!.userId);
-
-    const organizerMember = await OrganizerMember.findOne({
-      userId,
-      status: 'active',
-    }).lean();
-
-    if (!organizerMember) {
-      throw new ApiError(404, 'Organizer profile not found');
-    }
-
-    const organizerId = organizerMember.organizerId;
+    const { organizer } = await resolveOrganizerAccess(new Types.ObjectId(req.user!.userId));
+    const organizerId = organizer._id;
 
     const events = await Event.find({ organizerId }).select('_id').lean();
     const eventIds = events.map((e) => e._id);
@@ -674,18 +630,8 @@ organizerRouter.get(
 organizerRouter.get(
   '/my/event-performance',
   asyncHandler(async (req, res) => {
-    const userId = new Types.ObjectId(req.user!.userId);
-
-    const organizerMember = await OrganizerMember.findOne({
-      userId,
-      status: 'active',
-    }).lean();
-
-    if (!organizerMember) {
-      throw new ApiError(404, 'Organizer profile not found');
-    }
-
-    const organizerId = organizerMember.organizerId;
+    const { organizer } = await resolveOrganizerAccess(new Types.ObjectId(req.user!.userId));
+    const organizerId = organizer._id;
 
     const events = await Event.find({ organizerId })
       .select('_id title slug status startDate endDate')
