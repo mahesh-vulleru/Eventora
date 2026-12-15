@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
+  Loader2,
   Mail,
   RefreshCw,
   Search,
@@ -78,6 +80,8 @@ export const OrganizerAttendeesPage: React.FC = () => {
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const canFetch =
     isAuthenticated && Boolean(localStorage.getItem('eventora_token')) && user?.role === 'organizer';
@@ -122,14 +126,69 @@ export const OrganizerAttendeesPage: React.FC = () => {
     setSearchTerm(searchInput.trim());
   };
 
+  const handleExportCsv = async (): Promise<void> => {
+    try {
+      setIsExporting(true);
+      setExportError(null);
+      const response = await apiClient.get<Blob>('/organizer/attendees/export', {
+        params: {
+          ...(eventId ? { eventId } : {}),
+          ...(ticketTypeId ? { ticketTypeId } : {}),
+          ...(status ? { status } : {}),
+          ...(searchTerm ? { search: searchTerm } : {}),
+        },
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(response.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'eventora-attendees.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Failed to export attendees CSV.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Attendees</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          View and search authorized attendee records by event, ticket category, or ticket reference.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Attendees</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            View and search authorized attendee records by event, ticket category, or ticket reference.
+          </p>
+        </div>
+        {canFetch && (
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={() => void handleExportCsv()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-4 py-2 text-sm font-semibold text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
+          >
+            {isExporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Download className="h-4 w-4" aria-hidden="true" />
+            )}
+            {isExporting ? 'Exporting...' : 'Export CSV'}
+          </button>
+        )}
       </div>
+
+      {exportError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{exportError}</span>
+        </div>
+      )}
 
       {!canFetch ? (
         <div className="glass-card rounded-2xl border border-[#C9A45C]/30 p-5 text-sm text-[#C9A45C]">

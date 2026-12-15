@@ -14,6 +14,7 @@ import { TicketType } from '../tickets/ticketType.model';
 import { Payment } from '../payments/payment.model';
 import { Refund } from '../payments/refund.model';
 import { User } from '../users/user.model';
+import { AuditLog } from '../auth/auditLog.model';
 import { Types } from 'mongoose';
 
 export const organizerRouter = Router();
@@ -1065,5 +1066,151 @@ organizerRouter.get(
       },
       { page, limit, total, totalPages: Math.ceil(total / limit) }
     );
+  })
+);
+
+const maskEmail = (email: string): string => {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return '***';
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+};
+
+const escapeCsvCell = (raw: string): string => {
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
+organizerRouter.get(
+  '/attendees/export',
+  asyncHandler(async (req, res) => {
+    const parsedQuery = organizerAttendeesQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      throw new ApiError(
+        400,
+        'Invalid attendee export parameters',
+        parsedQuery.error.flatten().fieldErrors
+      );
+    }
+
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+    if (!organizer) {
+      throw new ApiError(404, 'Organizer profile not found');
+    }
+
+    const events = await Event.find({ organizerId: organizer._id }).select('_id').lean();
+    const ownedEventIds = events.map((e) => e._id);
+
+    const { eventId, ticketTypeId, status, search } = parsedQuery.data;
+    if (eventId && !Types.ObjectId.isValid(eventId)) {
+      throw new ApiError(400, 'Invalid event ID');
+    }
+    if (ticketTypeId && !Types.ObjectId.isValid(ticketTypeId)) {
+      throw new ApiError(400, 'Invalid ticket category ID');
+    }
+    if (eventId && !ownedEventIds.some((id) => id.toString() === eventId)) {
+      throw new ApiError(404, 'Event not found or unauthorized');
+    }
+
+    const header = [
+      'Ticket Code',
+      'Attendee Name',
+      'Email (Masked)',
+      'Event',
+      'Ticket Category',
+      'Booking Reference',
+      'Status',
+      'Checked In At',
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+
+    if (ownedEventIds.length === 0) {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="eventora-attendees.csv"');
+      return res.status(200).send(`${header}\n`);
+    }
+
+    const filter: Record<string, unknown> = {
+      eventId: eventId ? new Types.ObjectId(eventId) : { $in: ownedEventIds },
+    };
+    if (ticketTypeId) filter.ticketTypeId = new Types.ObjectId(ticketTypeId);
+    if (status) filter.status = status;
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      const matchingBookings = await Booking.find({
+        eventId: filter.eventId,
+        bookingReference: regex,
+      })
+        .select('_id')
+        .limit(50)
+        .lean();
+
+      filter.$or = [
+        { attendeeName: regex },
+        { attendeeEmail: regex },
+        { ticketCode: regex },
+        ...(matchingBookings.length > 0
+          ? [{ bookingId: { $in: matchingBookings.map((b) => b._id) } }]
+          : []),
+      ];
+    }
+
+    const tickets = await Ticket.find(filter)
+      .populate('eventId', 'title')
+      .populate('ticketTypeId', 'name')
+      .populate('bookingId', 'bookingReference')
+      .sort({ createdAt: -1 })
+      .limit(5000)
+      .lean<{
+        ticketCode: string;
+        attendeeName: string;
+        attendeeEmail: string;
+        status: string;
+        checkedInAt?: Date;
+        eventId: { title: string } | null;
+        ticketTypeId: { name: string } | null;
+        bookingId: { bookingReference: string } | null;
+      }[]>();
+
+    const rows = tickets.map((t) =>
+      [
+        t.ticketCode,
+        t.attendeeName,
+        maskEmail(t.attendeeEmail),
+        t.eventId?.title ?? 'Unknown Event',
+        t.ticketTypeId?.name ?? 'Ticket',
+        t.bookingId?.bookingReference ?? '',
+        t.status,
+        t.checkedInAt ? new Date(t.checkedInAt).toISOString() : '',
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+
+    await AuditLog.create({
+      actorId: userId,
+      action: 'organizer.attendees_exported',
+      entityType: 'Organizer',
+      entityId: organizer._id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: {
+        exportedCount: rows.length,
+        eventId: eventId ?? 'all',
+        status: status ?? 'all',
+      },
+    });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="eventora-attendees.csv"');
+    res.status(200).send([header, ...rows].join('\n'));
   })
 );
