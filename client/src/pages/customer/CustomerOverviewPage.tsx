@@ -2,10 +2,8 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
-  Calendar,
   Code2,
   Grid2x2,
-  MapPin,
   Music,
   Palette,
   Search,
@@ -14,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CustomerWelcomeCard } from '@/components/customer/CustomerWelcomeCard';
+import { FeaturedEventsSection } from '@/components/customer/FeaturedEventsSection';
 import { UpcomingEventsSection } from '@/components/customer/UpcomingEventsSection';
 import { EVENT_IMAGES } from '@/config/eventImages';
 
@@ -103,51 +102,7 @@ export const CustomerOverviewPage: React.FC = () => {
         })}
       </section>
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-[#1A1A1A]">Featured This Week</h2>
-          <Link to="/events" className="text-xs font-semibold text-[#1B3B2B] hover:underline">
-            View All →
-          </Link>
-        </div>
-        <div className="editorial-card overflow-hidden rounded-2xl">
-          <div className="grid sm:grid-cols-12">
-            <div className="relative h-48 sm:col-span-5 sm:h-auto overflow-hidden">
-              <img
-                src={EVENT_IMAGES.tech}
-                alt="Featured technology conference"
-                className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-              />
-            </div>
-            <div className="p-6 sm:col-span-7 flex flex-col justify-between space-y-4">
-              <div>
-                <span className="inline-block rounded-full bg-[#C26D4A]/15 px-2.5 py-0.5 text-xs font-semibold text-[#C26D4A]">
-                  Featured Collection
-                </span>
-                <h3 className="mt-2 text-xl font-bold text-[#1A1A1A]">
-                  Discover Live Conferences & Festivals
-                </h3>
-                <div className="mt-2 flex flex-wrap gap-4 text-xs text-[#5E5A52]">
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5" /> Upcoming Season
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5" /> Multiple Venues
-                  </span>
-                </div>
-              </div>
-              <div>
-                <Link
-                  to="/events"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#1B3B2B] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95"
-                >
-                  Browse Events <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <FeaturedEventsSection />
 
       <UpcomingEventsSection />
     </motion.div>
