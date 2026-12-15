@@ -12,6 +12,7 @@ import { OrganizerMember } from './organizerMember.model';
 import { Ticket } from '../tickets/ticket.model';
 import { TicketType } from '../tickets/ticketType.model';
 import { Payment } from '../payments/payment.model';
+import { User } from '../users/user.model';
 import { Types } from 'mongoose';
 
 export const organizerRouter = Router();
@@ -636,5 +637,151 @@ organizerRouter.get(
       .sort((a, b) => b.ticketsSold - a.ticketsSold);
 
     sendResponse(res, 200, 'Event performance comparison retrieved successfully', { events: eventPerformance });
+  })
+);
+
+const organizerBookingsQuerySchema = z.object({
+  eventId: z.string().optional(),
+  status: z.enum(['pending', 'confirmed', 'cancelled', 'refunded']).optional(),
+  search: z.string().trim().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(15),
+});
+
+organizerRouter.get(
+  '/bookings',
+  asyncHandler(async (req, res) => {
+    const parsedQuery = organizerBookingsQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      throw new ApiError(
+        400,
+        'Invalid organizer bookings query parameters',
+        parsedQuery.error.flatten().fieldErrors
+      );
+    }
+
+    const userId = new Types.ObjectId(req.user!.userId);
+    const member = await OrganizerMember.findOne({ userId, status: 'active' })
+      .select('organizerId')
+      .lean();
+    const organizer = member
+      ? { _id: member.organizerId }
+      : await Organizer.findOne({ ownerId: userId }).select('_id').lean();
+    if (!organizer) {
+      throw new ApiError(404, 'Organizer profile not found');
+    }
+
+    const events = await Event.find({ organizerId: organizer._id })
+      .select('title slug startDate')
+      .sort({ startDate: -1 })
+      .lean();
+
+    const { eventId, status, search, page, limit } = parsedQuery.data;
+
+    if (eventId && !Types.ObjectId.isValid(eventId)) {
+      throw new ApiError(400, 'Invalid event ID');
+    }
+
+    const ownedEventIds = events.map((e) => e._id);
+    if (eventId && !ownedEventIds.some((id) => id.toString() === eventId)) {
+      throw new ApiError(404, 'Event not found or unauthorized');
+    }
+
+    if (ownedEventIds.length === 0) {
+      return sendResponse(
+        res,
+        200,
+        'Organizer bookings retrieved successfully',
+        { bookings: [], events: [] },
+        { page, limit, total: 0, totalPages: 0 }
+      );
+    }
+
+    const filter: Record<string, unknown> = {
+      eventId: eventId ? new Types.ObjectId(eventId) : { $in: ownedEventIds },
+    };
+    if (status) {
+      filter.status = status;
+    }
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      const matchingUsers = await User.find({
+        $or: [{ name: regex }, { email: regex }],
+      })
+        .select('_id')
+        .limit(50)
+        .lean();
+      filter.$or = [
+        { bookingReference: regex },
+        ...(matchingUsers.length > 0
+          ? [{ userId: { $in: matchingUsers.map((u) => u._id) } }]
+          : []),
+      ];
+    }
+
+    const [bookings, total] = await Promise.all([
+      Booking.find(filter)
+        .populate('eventId', 'title slug startDate')
+        .populate('userId', 'name email')
+        .populate('items.ticketTypeId', 'name price currency')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean<{
+          _id: Types.ObjectId;
+          bookingReference: string;
+          status: 'pending' | 'confirmed' | 'cancelled' | 'refunded';
+          totalAmount: number;
+          currency: string;
+          createdAt: Date;
+          eventId: { _id: Types.ObjectId; title: string; slug: string; startDate?: Date } | null;
+          userId: { _id: Types.ObjectId; name: string; email: string } | null;
+          items: Array<{
+            ticketTypeId: { _id: Types.ObjectId; name: string; price: number; currency: string } | null;
+            quantity: number;
+            unitPrice: number;
+          }>;
+        }[]>(),
+      Booking.countDocuments(filter),
+    ]);
+
+    const serialized = bookings.map((b) => ({
+      _id: b._id.toString(),
+      bookingReference: b.bookingReference,
+      status: b.status,
+      totalAmount: b.totalAmount,
+      currency: b.currency,
+      ticketCount: b.items.reduce((sum, item) => sum + item.quantity, 0),
+      createdAt: b.createdAt,
+      event: b.eventId
+        ? {
+            _id: b.eventId._id.toString(),
+            title: b.eventId.title,
+            slug: b.eventId.slug,
+            startDate: b.eventId.startDate,
+          }
+        : null,
+      customer: b.userId
+        ? {
+            _id: b.userId._id.toString(),
+            name: b.userId.name,
+            email: b.userId.email,
+          }
+        : null,
+      items: b.items.map((item) => ({
+        ticketTypeName: item.ticketTypeId?.name ?? 'Ticket',
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      })),
+    }));
+
+    sendResponse(
+      res,
+      200,
+      'Organizer bookings retrieved successfully',
+      { bookings: serialized, events },
+      { page, limit, total, totalPages: Math.ceil(total / limit) }
+    );
   })
 );
